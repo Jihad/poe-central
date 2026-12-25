@@ -14,6 +14,7 @@ const SECTIONS: { name: string; pages: Page[] }[] = [
     { href: "/how", label: "How it works", icon: "M5 7a2 2 0 1 0 0 .01M5 17a2 2 0 1 0 0 .01M19 12a2 2 0 1 0 0 .01M7 7.500l10 4M7 16.500l10-4" },
     { href: "/upgrade", label: "Upgrades", icon: "M12 20V5M5 12l7-7 7 7" },
     { href: "/build/compare", label: "Compare", icon: "M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4" },
+    { href: "/guide", label: "Follow a guide", icon: "M6 21V4h11l-2.500 4L17 12H6" },
     { href: "/plan", label: "Plan", icon: "M4 6l1.500 1.500L8 5M4 12l1.500 1.500L8 11M4 18l1.500 1.500L8 17M12 6h8M12 12h8M12 18h8" }] },
   { name: "Learn", pages: [
     { href: "/atlas", label: "Currency atlas", icon: "M9 4a5 5 0 1 0 0 10A5 5 0 0 0 9 4M15.500 10.200a5 5 0 1 1-5.300 5.600" },

@@ -8,6 +8,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ b
   if (!snap) return <p>No build yet.</p>;
   const b = snap.summary;
   const main = b.skills.find((k) => k.index === b.mainGroup), act = main?.gems.find((g) => !g.support);
-  return <><header className="top"><div className="who">{act && <Pic src={act.icon} name={act.name} size={44} />}<div><h1>Upgrades</h1><p className="soft">Tested on {snap.name}, one change at a time. Damage is for {main?.name}.</p></div></div><PickBuild value={snap.build} options={options} /></header>
-    <Upgrades key={`${snap.id}:${b.mainGroup}:${b.enemy}`} build={snap.id} level={b.level} items={b.items} /></>;
+  return <><header className="top"><div className="who">{act && <Pic src={act.icon} name={act.name} size={44} />}<div><h1>Upgrades</h1><p className="soft">Damage is for {main?.name} on {snap.name}.</p></div></div><PickBuild value={snap.build} options={options} /></header>
+    <Upgrades key={`${snap.id}:${b.mainGroup}:${b.enemy}`} build={snap.id} level={b.level} items={b.items} name={snap.name} /></>;
 }

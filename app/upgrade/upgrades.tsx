@@ -1,52 +1,35 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AddToPlan } from "@/components/actions";
 import { call, message } from "@/components/client";
 import { Glyph, glyphFor } from "@/components/glyph";
 import { Hover } from "@/components/hover";
 import { Pic } from "@/components/icon";
-import { Doll, ItemCard, NodeCard, SlotPicker, slotName } from "@/components/pics";
+import { Doll, ItemCard, NodeCard } from "@/components/pics";
+import { change, score, type Goal } from "@/lib/gear";
 import { pct, signed, whole } from "@/lib/format";
 import type { Item, Mod, Stats } from "@/lib/types";
+import { Gear } from "./gear";
+import { Move } from "./move";
+import { Bar, Delta, Head, most, State, useEngine } from "./parts";
+import { Runes } from "./runes";
 
-type Goal = "both" | "damage" | "defence";
-const TABS = [["stats", "What to look for"], ["supports", "Support gems"], ["passives", "Next passives"], ["item", "Try an item"]] as const;
-const change = (a: Stats, b: Stats) => ({ dmg: pct(a.Damage, b.Damage), ehp: pct(a.TotalEHP, b.TotalEHP) });
-const score = (c: { dmg: number; ehp: number }, g: Goal) => (g === "damage" ? c.dmg : g === "defence" ? c.ehp : c.dmg + c.ehp);
-const Delta = ({ v }: { v: number }) => <span className={v > 0.05 ? "good" : v < -0.05 ? "bad" : "dim"}>{Math.abs(v) < 0.05 ? <>–<span className="sr">no change</span></> : signed(v)}</span>;
+const TABS = [["gear", "Gear"], ["runes", "Runes"], ["supports", "Supports"], ["passives", "Passives"], ["item", "Try an item"]] as const;
 
-/** A change as a number with a bar behind it, so the biggest gains stand out. */
-const Bar = ({ v, max }: { v: number; max: number }) => <span className="gain"><i className={v < 0 ? "neg" : ""} style={{ width: `${Math.min(100, (Math.abs(v) / (max || 1)) * 100)}%` }} /><Delta v={v} /></span>;
-const most = (l: { dmg: number; ehp: number }[], k: "dmg" | "ehp") => Math.max(0.1, ...l.map((x) => Math.abs(x[k])));
-const Head = () => <div className="opt head" aria-hidden><span /><span /><span>Damage</span><span>Defence</span><span /></div>;
-
-/** Runs one engine request when the tab opens. */
-function useEngine<T>(build: number, req: object) {
-  const [data, set] = useState<T | null>(null), [error, setError] = useState("");
-  const key = JSON.stringify(req);
-  useEffect(() => { let on = true; set(null); setError(""); call<T>("/api/engine", "POST", { build, ...JSON.parse(key) }).then((d) => on && set(d), (e) => on && setError(message(e))); return () => { on = false; }; }, [build, key]);
-  return { data, error };
-}
-const State = ({ error }: { error: string }) => error ? <p className="notice error" role="alert">{error}</p> : <p className="soft" role="status">Testing options on your build…</p>;
-
-export function Upgrades({ build, level, items }: { build: number; level: number; items: Item[] }) {
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>("stats"), [goal, setGoal] = useState<Goal>("both");
-  return <section className="stack" >
-    <div className="tabs" role="group" aria-label="Kind of upgrade">{TABS.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
-    {tab !== "item" && <div className="chips" role="group" aria-label="Sort by">{([["both", "Damage and defence"], ["damage", "Damage"], ["defence", "Defence"]] as const).map(([k, l]) => <button key={k} className="chip" aria-pressed={goal === k} onClick={() => setGoal(k)}>{l}</button>)}</div>}
-    {tab === "stats" && <Weights build={build} goal={goal} items={items} />}{tab === "supports" && <Supports build={build} goal={goal} />}{tab === "passives" && <Passives build={build} goal={goal} />}{tab === "item" && <TryItem build={build} level={level} items={items} />}
+export function Upgrades({ build, level, items, name }: { build: number; level: number; items: Item[]; name: string }) {
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("gear"), [goal, setGoal] = useState<Goal>("both");
+  return <section className="stack">
+    <div className="tabs" role="group" aria-label="What to change">{TABS.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
+    {tab !== "item" && <div className="chips" role="group" aria-label="Improve"><span className="small soft">Improve</span>{([["both", "Both"], ["damage", "Damage"], ["defence", "Defence"]] as const).map(([k, l]) => <button key={k} className="chip" aria-pressed={goal === k} onClick={() => setGoal(k)}>{l}</button>)}</div>}
+    {tab === "gear" && <Gear build={build} goal={goal} items={items} name={name} />}{tab === "runes" && <Runes build={build} goal={goal} items={items} name={name} />}{tab === "supports" && <Supports build={build} goal={goal} name={name} />}{tab === "passives" && <Points build={build} goal={goal} name={name} />}{tab === "item" && <TryItem build={build} level={level} items={items} />}
   </section>;
 }
 
-function Weights({ build, goal, items }: { build: number; goal: Goal; items: Item[] }) {
-  const worn = items.filter((i) => i.name && !/Flask|Charm|Jewel|Swap/.test(i.slot)), [slot, setSlot] = useState(worn.find((i) => i.slot === "Ring 1")?.slot ?? worn[0]?.slot ?? "");
-  const { data, error } = useEngine<{ before: Stats; name: string; rows: { line: string; after: Stats }[] }>(build, { cmd: "weights", slot });
-  const all = (data && Array.isArray(data.rows) ? data.rows : []).map((r) => ({ ...r, ...change(r.after, data!.before) })), rows = all.filter((r) => Math.abs(r.dmg) > 0.05 || Math.abs(r.ehp) > 0.05).sort((a, b) => score(b, goal) - score(a, goal)), none = all.filter((r) => !rows.includes(r));
-  const half = Math.ceil(rows.length / 2), best = rows.filter((r) => score(r, goal) > 0).slice(0, 3).map((r) => r.line);
-  return <><SlotPicker items={worn} picked={slot} onPick={setSlot} />
-    {!data ? <State error={error} /> : <><p><b>Next {slotName(slot).replace(/ \d$/, "").toLowerCase()}: </b>{best.length ? <>look for {best.join(", or ")}.</> : "nothing measurable for this goal."} <span className="soft small">Every modifier that can roll on this base, at a common strength, added to the {data.name} you wear.</span></p>
-    <div className="opts two">{[rows.slice(0, half), rows.slice(half)].map((col, c) => col.length > 0 && <div key={c}><Head />{col.map((r) => <div className="opt" key={r.line}><Glyph g={glyphFor(r.line)} size={20} /><span>{r.line}</span><Bar v={r.dmg} max={most(rows, "dmg")} /><Bar v={r.ehp} max={most(rows, "ehp")} /></div>)}</div>)}</div>
-    {none.length > 0 && <details><summary>{none.length} modifiers that change neither damage nor survival</summary><p className="soft">{none.map((u) => u.line).join("; ")}. Some may still help in ways this does not measure, such as mana or meeting a requirement.</p></details>}</>}</>;
+/** Two questions about the tree that are easy to mix up, so they are asked apart. */
+function Points({ build, goal, name }: { build: number; goal: Goal; name: string }) {
+  const [move, setMove] = useState(false);
+  return <div className="stack"><div className="chips" role="group" aria-label="Which points">{([[false, "Spend new points"], [true, "Move spent points"]] as const).map(([k, l]) => <button key={l} className="chip" aria-pressed={move === k} onClick={() => setMove(k)}>{l}</button>)}</div>
+    {move ? <Move build={build} goal={goal} name={name} /> : <Passives build={build} goal={goal} name={name} />}</div>;
 }
 
 /** The line that says when a support works, if it does not simply always work. */
@@ -54,7 +37,7 @@ const catchOf = (lines: string[]) => lines.find((l) => /usable after|to use\b|\b
 type Support = { name: string; icon?: string; description?: string; lines: string[]; needs: string[] };
 type SupportRes = { before: Stats; skill: string; full: boolean; replaces?: string; tested: number; current: (Support & { without: Stats })[]; options: (Support & { tier: number; lineage: boolean; family: string; str: number; dex: number; int: number; after: Stats })[] };
 const SupportCard = ({ o, kind }: { o: Support; kind: string }) => <><header className="GEM"><b>{o.name}</b><span>{kind}</span></header>{o.lines.length > 0 && <ul>{o.lines.map((l, n) => <li key={n}>{l}</li>)}</ul>}{o.needs.length > 0 && <p className="warn">Not counted, because the build does not say yes to: {o.needs.join(" ")}</p>}<p className="dim">{o.description}</p></>;
-function Supports({ build, goal }: { build: number; goal: Goal }) {
+function Supports({ build, goal, name }: { build: number; goal: Goal; name: string }) {
   const [lineage, setLineage] = useState(false), [replace, setReplace] = useState("");
   const { data, error } = useEngine<SupportRes>(build, { cmd: "supports", replace });
   if (!data) return <State error={error} />;
@@ -62,14 +45,16 @@ function Supports({ build, goal }: { build: number; goal: Goal }) {
   // One row per gem: its best tier.
   const list = ranked.filter((o, n) => ranked.findIndex((x) => x.family === o.family) === n), always = list.filter((o) => !o.when).slice(0, 12), some = list.filter((o) => o.when).slice(0, 8);
   const now = Array.isArray(data.current) ? data.current : [], worth = (c: { without: Stats }) => pct(data.before.Damage, c.without.Damage), top = always[0];
-  const Rows = ({ of }: { of: typeof list }) => <div className="opts">{of.map((o) => <div className="opt" key={o.name}>
+  // A plain function: as a component it would be new on every render, and the buttons in it would forget that they were pressed.
+  const rows = (of: typeof list) => <div className="opts">{of.map((o) => <div className="opt" key={o.name}>
       <Hover className="pic round" label={o.name} card={<SupportCard o={o} kind={o.lineage ? "Lineage support" : `Tier ${o.tier} support`} />}><Pic src={o.icon} name={o.name} size={34} /></Hover>
       <span className="what"><b>{o.name} {([["str", o.str, "Strength"], ["dex", o.dex, "Dexterity"], ["int", o.int, "Intelligence"]] as const).map(([g, v, l]) => v > 0 && <span key={g} title={l}><Glyph g={g} size={15} /><span className="sr">{l}</span></span>)}</b>{o.when && <small className="warn">{o.when}</small>}</span><Bar v={o.dmg} max={most(list, "dmg")} /><Bar v={o.ehp} max={most(list, "ehp")} />
-      <AddToPlan title={`Get ${o.name} for ${data.skill}`} note={`Damage ${signed(o.dmg)} when tested${data.full ? `, replacing ${data.replaces}` : ""}.${o.when ? ` Only works in some situations: ${o.when}` : ""}`} /></div>)}</div>;
+      <AddToPlan title={`Get ${o.name} for ${data.skill}`} note={`For ${name}. Damage ${signed(o.dmg)} when tested${data.full ? `, replacing ${data.replaces}` : ""}.${o.when ? ` Only works in some situations: ${o.when}` : ""}`} /></div>)}</div>;
   return <div className="split"><div className="stack"><h2>{!top ? `Nothing always-on beats ${data.full ? data.replaces : "what you have"}` : data.full ? `Swap ${data.replaces} for ${top.name}` : `Add ${top.name} to ${data.skill}`}</h2>
+    <p className="small soft">{data.full ? `All sockets are taken. Each number is for swapping out ${data.replaces}.` : "There is room for another support. Each number is for adding one."}</p>
     <label className="row small soft"><input type="checkbox" checked={lineage} onChange={(e) => setLineage(e.target.checked)} /> Include rare lineage supports</label>
-    {always.length > 0 && <><Head /><Rows of={always} /></>}
-    {some.length > 0 && <><h3>Only in some situations</h3><p className="small soft">The number assumes the situation is always true. Compare it with how you really play.</p><Rows of={some} /></>}</div>
+    {always.length > 0 && <><Head />{rows(always)}</>}
+    {some.length > 0 && <><h3>Only in some situations</h3><p className="small soft">The number assumes the situation is always true. Compare it with how you really play.</p>{rows(some)}</>}</div>
     <section><h2>{data.skill} now</h2>{now.length ? <><p className="small soft">What each support adds. {data.full && "Pick the one to swap out."}</p><div className="opts now">{now.map((c) => <div className="opt" key={c.name}><Hover className="pic round" label={c.name} card={<SupportCard o={c} kind="Support" />}><Pic src={c.icon} name={c.name} size={34} /></Hover>
       <span className="what"><b>{c.name}</b>{c.needs[0] && <small className="warn">Not counted: {c.needs[0]}</small>}</span>{c.needs[0] && Math.abs(worth(c)) < 0.05 ? <span className="r dim">unknown</span> : <Bar v={worth(c)} max={Math.max(...now.map((x) => Math.abs(worth(x))))} />}
       {data.full && <button className="chip" aria-pressed={data.replaces === c.name} onClick={() => setReplace(c.name)}>Swap<span className="sr"> out {c.name}</span></button>}</div>)}</div></> : <p className="soft">This skill has no supports.</p>}
@@ -77,15 +62,15 @@ function Supports({ build, goal }: { build: number; goal: Goal }) {
 }
 
 type PassiveRes = { before: Stats; options: { id: number; name: string; type: string; cost: number; stats: string[]; unread: boolean; path: { name: string; icon?: string }[]; icon?: string; after: Stats }[] };
-function Passives({ build, goal }: { build: number; goal: Goal }) {
+function Passives({ build, goal, name }: { build: number; goal: Goal; name: string }) {
   const [dist, setDist] = useState(5);
   const { data, error } = useEngine<PassiveRes>(build, { cmd: "passives", maxDist: dist });
   const list = (data && Array.isArray(data.options) ? data.options : []).map((o) => { const c = change(o.after, data!.before); return { ...o, ...c, per: score(c, goal) / o.cost }; }).filter((o) => o.per > 0.02).sort((a, b) => b.per - a.per).slice(0, 15);
-  return <div className="stack"><label className="row">Within <select value={dist} onChange={(e) => setDist(+e.target.value)}>{[2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n}>{n}</option>)}</select> points of your tree, best gain per point first</label>
+  return <div className="stack">{list[0] && <h2>Best value: {list[0].name}, {list[0].cost} point{list[0].cost > 1 && "s"} for {[Math.abs(list[0].dmg) >= .05 && `${signed(list[0].dmg)} damage`, Math.abs(list[0].ehp) >= .05 && `${signed(list[0].ehp)} defence`].filter(Boolean).join(" and ")}</h2>}<label className="row">Up to <select value={dist} onChange={(e) => setDist(+e.target.value)}>{[2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n}>{n}</option>)}</select> points away, best gain per point first</label>
     {!data ? <State error={error} /> : list.length ? <div className="opts"><Head />{list.map((o) => <div className="opt" key={o.id}>
       <Hover className={`pic ${o.type === "Keystone" ? "skill" : "round"}`} label={o.name} card={<><NodeCard n={o} kind={o.type} />{o.unread && <p className="warn">Part of this is not in the numbers.</p>}<p className="dim">The way there</p><ul className="runes">{o.path.map((p, n) => <li key={n}><Pic src={p.icon} name={p.name} size={22} />{p.name}</li>)}</ul></>}><Pic src={o.icon} name={o.name} size={34} /></Hover>
-      <span className="what"><b>{o.name} <span className="small dim">{o.cost} point{o.cost > 1 && "s"}{o.type === "Keystone" && ", keystone"}</span>{o.unread && <span className="small warn"> partly counted</span>}</b><small>{o.stats.join(". ")}</small></span><Bar v={o.dmg} max={most(list, "dmg")} /><Bar v={o.ehp} max={most(list, "ehp")} />
-      <AddToPlan title={`Take ${o.name}`} note={`${o.cost} points. Damage ${signed(o.dmg)}, effective hit points ${signed(o.ehp)}.`} /></div>)}</div> : <p className="soft">No measurable gain this close. Try a wider range.</p>}</div>;
+      <span className="what"><b>{o.name} <span className="small dim">{o.cost} point{o.cost > 1 && "s"}{o.type === "Keystone" && ", keystone"}</span>{o.unread && <span className="small warn"> real gain may differ</span>}</b><small>{o.stats.join(". ")}</small></span><Bar v={o.dmg} max={most(list, "dmg")} /><Bar v={o.ehp} max={most(list, "ehp")} />
+      <AddToPlan title={`Take ${o.name}`} note={`For ${name}. ${o.cost} points. Damage ${signed(o.dmg)}, effective hit points ${signed(o.ehp)}.`} /></div>)}</div> : <p className="soft">No measurable gain this close. Try a wider range.</p>}</div>;
 }
 
 const QUICK = ["+50 to maximum Life", "+30% to Fire Resistance", "+30% to Cold Resistance", "+30% to Lightning Resistance", "+15% to Chaos Resistance", "+20 to Dexterity", "+20 to Intelligence", "10% increased Attack Speed", "Adds 5 to 10 Physical Damage to Attacks"];
@@ -113,7 +98,7 @@ function TryItem({ build, level, items }: { build: number; level: number; items:
     <label className="field"><span className="sr">Item text</span><textarea rows={12} value={raw} onChange={(e) => setRaw(e.target.value)} spellCheck={false} /></label>
     <div className="chips" role="group" aria-label="Add a modifier">{QUICK.map((q) => <button type="button" key={q} className="chip" onClick={() => setRaw(raw.trimEnd() + "\n" + q)}>{q}</button>)}</div>
     <div><button className="btn main" disabled={busy}>{busy ? "Testing…" : "Test this item"}</button></div>{error && <p className="notice error" role="alert">{error}</p>}</form>
-    <section aria-live="polite"><h2>3. {res && c ? verdict : "See the verdict"}</h2>{res && c ? <><p className="soft">{res.name} in {slot}</p>
+    <section aria-live="polite"><h2>3. {res && c ? `Verdict: ${verdict.charAt(0).toLowerCase()}${verdict.slice(1)}` : "See the verdict"}</h2>{res && c ? <><p className="soft">{res.name} in {slot}</p>
       <table><tbody>{SHOW.map(([k, l, g]) => { const a = res.before[k] ?? 0, b = res.after[k] ?? 0; if (Math.abs(a - b) < 0.005) return null; const isPct = /Resist/.test(k), sp = k === "EffectiveMovementSpeedMod"; const f = (n: number) => sp ? `${Math.round(n * 100)}%` : whole(n) + (isPct ? "%" : "");
         return <tr key={k}><td><span className="with"><Glyph g={g} />{l}</span></td><td className="r">{f(a)} → {f(b)}</td><td className="r">{isPct ? <span className={b > a ? "good" : "bad"}>{b > a ? "+" : "−"}{Math.abs(b - a)}</span> : <Delta v={pct(b, a)} />}</td></tr>; })}</tbody></table>
       {(res.level ?? 0) > level && <p className="notice warn">Needs level {res.level}. You are level {level}.</p>}{short.length > 0 && <p className="notice warn">After this swap you no longer meet a {short.join(", ")} requirement.</p>}

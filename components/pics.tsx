@@ -36,7 +36,7 @@ export const NodeChip = ({ n, kind, tone }: { n: Node; kind?: string; tone?: "go
 // Where each slot sits, as in the game's own inventory: [column, row, width, height].
 const PLACE: Record<string, [number, number, number, number]> = { "Weapon 1": [1, 1, 2, 4], "Weapon 2": [7, 1, 2, 4], Helmet: [4, 1, 2, 2], "Body Armour": [4, 3, 2, 3], Amulet: [6, 3, 1, 1], "Ring 1": [3, 4, 1, 1], "Ring 2": [6, 4, 1, 1], Gloves: [2, 5, 2, 2], Boots: [6, 5, 2, 2], Belt: [4, 6, 2, 1],
   "Flask 1": [2, 7, 1, 2], "Charm 1": [3, 7, 1, 1], "Charm 2": [4, 7, 1, 1], "Charm 3": [5, 7, 1, 1], "Flask 2": [7, 7, 1, 2] };
-export const slotName = (s: string) => s.replace("Flask 1", "Life flask").replace("Flask 2", "Mana flask").replace(/^Jewel \d+$/, "Jewel").replace(/^Weapon (\d) Swap$/, "Weapon $1, second set");
+export const slotName = (s: string) => s.replace("Flask 1", "Life flask").replace("Flask 2", "Mana flask").replace(/^Jewel \d+$/, "Jewel").replace(/^Weapon 1/, "Main hand").replace(/^Weapon 2/, "Off hand").replace(/ Swap$/, ", second set");
 export function Slot({ i, picked, onPick, small }: { i: Item; picked?: boolean; onPick?: () => void; small?: boolean }) {
   const p = small ? undefined : PLACE[i.slot], name = slotName(i.slot);
   return <Hover className={`slot ${i.rarity ?? "none"} ${small ? "small" : ""}`} pressed={onPick && !!picked} onPick={onPick} label={`${name}: ${i.name ?? "empty"}`} style={p && { gridColumn: `${p[0]} / span ${p[2]}`, gridRow: `${p[1]} / span ${p[3]}` }} card={<><p className="dim">{name}</p><ItemCard i={i} /></>}>

@@ -1,7 +1,5 @@
 import "server-only";
-import { createHash } from "node:crypto";
-import { getXml } from "./db";
-import { run } from "./engine";
+import { ask } from "./answers";
 import { loop, resource, resources, setsUp, steps, touches, ways, wearables, type Resource, type Role, type Row, type Text, type Texts } from "./how";
 import { decorate, gemIcon, itemIcon, nodeIcon } from "./icons";
 import { reference } from "./reference";
@@ -27,20 +25,6 @@ type Test = Omit<Text, "id"> & { id?: number; count?: number; unread?: boolean; 
 type Without = { before: Fig & { minion?: boolean }; skill: string; rows: Test[] };
 type ManaRow = Text & { after: Fig; flow: number; replaces?: string; family?: string; item?: string };
 
-// The engine answers the same question the same way, so each answer is kept until the build changes.
-const g = globalThis as unknown as { __how?: Map<string, Promise<unknown>> };
-const kept = (g.__how ??= new Map());
-function ask<T>(id: number, req: Record<string, unknown>): Promise<T> {
-  const xml = getXml(id);
-  if (!xml) throw new Error("That build no longer exists");
-  const hash = createHash("sha1").update(xml).digest("hex"), key = `${hash}|${JSON.stringify(req)}`;
-  let p = kept.get(key) as Promise<T> | undefined;
-  if (!p) {
-    if (kept.size > 60) kept.clear();
-    p = run<T>(hash, xml, req); kept.set(key, p); p.catch(() => kept.delete(key));
-  }
-  return p;
-}
 async function texts(id: number): Promise<Texts> {
   const b = await ask<Texts>(id, { cmd: "texts" });
   return { ...b, weapons: arr(b.weapons), texts: [...b.texts.map((t) => ({ ...t, lines: arr(t.lines), fits: t.fits ? arr(t.fits) : undefined, slots: t.slots ? arr(t.slots) : undefined })), ...wearables(reference())] };

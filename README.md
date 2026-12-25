@@ -48,10 +48,16 @@ Balance hotfixes reach the calculations only once Path of Building ships them.
 
 - `engine/` runs the official Path of Building (PoE2) code with LuaJIT. The app talks to it over JSON lines (`engine/worker.lua`).
 - "How it works" has two halves. `cmds.without` and `cmds.mana` in `engine/worker.lua` measure by taking one thing away (or adding one) and recalculating. `lib/how.ts` sorts the game's own sentences about Glory, Darkness, Rage, Combo and charges into gives, keeps, spends and works against. `lib/howview.ts` puts both together for the page.
-- After an engine update run `npm test`: it checks "How it works" on the six made-up builds in `tests/builds`, and changed game wording shows up there first.
+- After an engine update run `npm test`: besides the Upgrades tools it checks "How it works" on the six made-up builds in `tests/builds`, and changed game wording shows up there first.
 - `lib/checks.ts` holds the "fix next" rules, `lib/classify.ts` the currency grouping. `npm test` covers the rules.
 - `data/central.db` holds accounts, builds and plans (online: `/saved/central.db`). Back up this file. It is not in git, and neither are game pictures: `npm run setup` or the container build unpacks the passive ones, and the visitor's browser loads item and gem pictures from the wiki.
 
+## Upgrades and guides
+
+- `engine/gear.lua` rates worn pieces, tries runes and prepares the trade search. `engine/respec.lua` looks for points to move: a greedy search with swaps, so it finds a good plan, not a proven best one. The winner is applied and calculated from the start before it is shown. `lib/gear.ts` turns both into what the page says.
+- `lib/trade.ts` only builds a link. The app never sends a request to the trade site. If the site changes its links, edit that file.
+- `engine/guide.lua` and `lib/guide.ts` read the game's own `.build` guide files and compare them with a build. A guide is stored with the build it was added to and is private to that account.
+
 ## Sources
 
-Calculations and game text: Path of Building Community (MIT). Prices: poe.ninja public economy API. Item facts, item and gem pictures: poe2wiki.net (CC BY-NC-SA). Passive pictures: Path of Building. Game art belongs to Grinding Gear Games. Not affiliated with Grinding Gear Games.
+Calculations and game text: Path of Building Community (MIT). Prices: poe.ninja public economy API. Item facts, item and gem pictures: poe2wiki.net (CC BY-NC-SA). Passive pictures: Path of Building. Game art belongs to Grinding Gear Games. Respec search, rune swaps and guide reading follow [Path of Assistant](https://github.com/ariftahab/path-of-assistant) (MIT, see `NOTICE.md`). Not affiliated with or endorsed by Grinding Gear Games.

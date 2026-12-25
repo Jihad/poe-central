@@ -16,8 +16,9 @@ export function api<C>(fn: (req: Request, ctx: C, user: User) => Promise<unknown
   };
 }
 export const body = async (req: Request) => {
+  if (Number(req.headers.get("content-length")) > 5_500_000) throw new Error("That is too large");
   const text = await req.text();
-  if (text.length > 5_000_000) throw new Error("That is too large to be a build");
+  if (text.length > 5_000_000) throw new Error("That is too large");
   return JSON.parse(text) as Record<string, unknown>;
 };
 export const str = (v: unknown) => (typeof v === "string" ? v : "");

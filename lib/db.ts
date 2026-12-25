@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { decodeBuild, loadBuild, type LoadOptions } from "./engine";
+import { suggestStage, type Guide } from "./guide";
 import { DATA, SAVED } from "./paths";
 import type { Build, PlanItem, Snapshot, SnapshotMeta, Summary } from "./types";
 
@@ -22,6 +23,7 @@ export function db(): DatabaseSync {
 function migrate(d: DatabaseSync) {
   d.exec(`PRAGMA busy_timeout = 4000;
     CREATE TABLE IF NOT EXISTS builds (id INTEGER PRIMARY KEY, user_id TEXT, name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'mine', source TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, synced_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS guides (build_id INTEGER PRIMARY KEY, name TEXT NOT NULL, data TEXT NOT NULL, stage INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS user_state (user_id TEXT PRIMARY KEY, build_id INTEGER);`);
   const has = (t: string, c: string) => (d.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).some((x) => x.name === c);
   if (!has("plan", "user_id")) d.exec("ALTER TABLE plan ADD COLUMN user_id TEXT");
@@ -120,7 +122,7 @@ export function useBuild(user: string, build: number) {
 }
 export function deleteBuild(user: string, build: number) {
   owned(user, build);
-  db().prepare("DELETE FROM snapshots WHERE build_id = ?").run(build); db().prepare("DELETE FROM builds WHERE id = ?").run(build);
+  db().prepare("DELETE FROM guides WHERE build_id = ?").run(build); db().prepare("DELETE FROM snapshots WHERE build_id = ?").run(build); db().prepare("DELETE FROM builds WHERE id = ?").run(build);
 }
 export function deleteVersion(user: string, id: number) {
   const s = getSnapshot(id, user);
@@ -150,6 +152,23 @@ export function ensureDemo(): Promise<void> {
     insert(null, "Sample Infiltrator", true, xml, summary);
   })().catch((e) => { gd.__demo = undefined; throw e; }));
 }
+
+/** The guide a build follows. It stays with the person who added it, like the build itself. */
+export function getGuide(user: string, build: number): { guide: Guide; stage: number; addedAt: string } | null {
+  owned(user, build);
+  const r = db().prepare("SELECT data, stage, created_at FROM guides WHERE build_id = ?").get(build) as { data: string; stage: number; created_at: string } | undefined;
+  if (!r) return null;
+  const guide = JSON.parse(r.data) as Guide;
+  return { guide, stage: Math.min(r.stage, guide.stages.length - 1), addedAt: r.created_at };
+}
+export function saveGuide(user: string, build: number, guide: Guide) {
+  if (!build) throw new Error("Add your own build first. The sample build cannot follow a guide.");
+  owned(user, build);
+  const { level } = db().prepare("SELECT json_extract(summary, '$.level') AS level FROM snapshots WHERE build_id = ? ORDER BY id DESC LIMIT 1").get(build) as { level: number };
+  db().prepare("INSERT INTO guides VALUES (?, ?, ?, ?, ?) ON CONFLICT(build_id) DO UPDATE SET name = excluded.name, data = excluded.data, stage = excluded.stage, created_at = excluded.created_at").run(build, guide.name, JSON.stringify(guide), suggestStage(guide, level), now());
+}
+export function pickStage(user: string, build: number, stage: number) { owned(user, build); db().prepare("UPDATE guides SET stage = ? WHERE build_id = ?").run(Math.max(0, Math.floor(stage)), build); }
+export function deleteGuide(user: string, build: number) { owned(user, build); db().prepare("DELETE FROM guides WHERE build_id = ?").run(build); }
 
 export function listPlan(user: string): PlanItem[] {
   return (db().prepare("SELECT * FROM plan WHERE user_id = ? ORDER BY done, id DESC").all(user) as unknown as { id: number; title: string; note: string; done: number; created_at: string }[])

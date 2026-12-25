@@ -13,7 +13,8 @@ local STATS = { "Life", "LifeUnreserved", "Mana", "ManaUnreserved", "EnergyShiel
 	"TotalEHP", "LifeRegenRecovery", "ManaRegenRecovery", "NetLifeRegen", "ManaCost", "ManaPerSecondCost", "EffectiveMovementSpeedMod",
 	"TotalDPS", "CombinedDPS", "FullDPS", "AverageHit", "AverageDamage", "Speed", "HitChance", "CritChance", "CritMultiplier",
 	"PoisonDPS", "BleedDPS", "IgniteDPS", "ImpaleDPS", "TotalDotDPS", "Cooldown", "TrapThrowingTime", "TrapCooldown",
-	"Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt", "LootRarity" }
+	"Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt", "LootRarity",
+	"StunThreshold", "AilmentThreshold", "EnergyShieldRecharge", "AreaOfEffectRadius", "PresenceRadius", "ManaLeechGainRate", "LifeLeechGainRate", "EnergyShieldLeechGainRate" }
 
 local function pick(o)
 	local r = {}
@@ -26,6 +27,7 @@ local function pick(o)
 	local main = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
 	local average = main and main.skillData and main.skillData.showAverage
 	r.Damage = (r.FullDPS and r.FullDPS > 0 and r.FullDPS) or (average and (r.TotalDPS or 0) + (r.TotalDotDPS or 0)) or r.CombinedDPS or r.TotalDPS or 0
+	if r.Damage <= 0 and o.Minion then r.Damage = o.Minion.CombinedDPS or 0 end
 	return r
 end
 
@@ -311,14 +313,15 @@ function cmds.weights(r)
 		item:BuildModList()
 		return pick(calc({ repSlotName = r.slot, repItem = item }))
 	end
-	-- One tier per modifier: the best one an item of about level 65 can have, at the middle of its range.
-	local best = {}
+	-- One tier per modifier, the same as in a "good rare" (engine/gear.lua): one below the best this character can wear, at the middle of its range.
+	local best, tiers = {}, {}
 	for _, mod in pairs(host.affixes or {}) do
-		if (mod.type == "Prefix" or mod.type == "Suffix") and mod.level <= 65 and host:GetModSpawnWeight(mod) > 0 then
+		if (mod.type == "Prefix" or mod.type == "Suffix") and math.floor((mod.level or 0) * 4 / 5) <= build.characterLevel and host:GetModSpawnWeight(mod) > 0 then
 			local key = mod.type .. table.concat(mod, "|"):gsub("%b()", "#"):gsub("[%d%.]+", "#")
-			if not best[key] or mod.level > best[key].level then best[key] = mod end
+			tiers[key] = tiers[key] or {}; table.insert(tiers[key], mod)
 		end
 	end
+	for key, l in pairs(tiers) do table.sort(l, function(a, b) return a.level > b.level end); best[key] = l[math.min(2, #l)] end
 	local before, out, t0 = try(raw), {}, os.clock()
 	for _, mod in pairs(best) do
 		if os.clock() - t0 < 25 then
@@ -712,6 +715,15 @@ function cmds.mana(r)
 		return { before = before, skill = subject and subject.name, rows = rows }
 	end)
 end
+
+-- What was ticked by hand in Path of Building, such as "Are you on Low Life?": the numbers take it as true.
+local function assumes()
+	local out = {}
+	for _, o in ipairs(LoadModule("Modules/ConfigOptions")) do if o.var and o.type == "check" and o.label and o.var:match("^condition") and build.configTab.input[o.var] == true then out[#out + 1] = clean(o.label) end end
+	return out
+end
+local shared = { pick = pick, clean = clean, plain = plain, iconName = iconName, waits = waits, split = split, assumes = assumes, mainSkill = function() return skillName(build.skillsTab.socketGroupList[build.mainSocketGroup] or { gemList = {} }) end }
+for _, f in ipairs({ "gear", "respec", "guide" }) do assert(loadfile(here .. "/" .. f .. ".lua"))()(cmds, shared) end
 
 for line in io.stdin:lines() do
 	local req = json.decode(line)

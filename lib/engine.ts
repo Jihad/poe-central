@@ -51,7 +51,7 @@ function send<T>(req: Record<string, unknown>): Promise<T> {
   const id = ++state.seq;
   return new Promise<T>((resolve, reject) => {
     // A runaway calculation is stopped by restarting the engine.
-    const timer = setTimeout(() => { w.pending.delete(id); w.proc.kill(); reject(new Error("The calculation took too long")); }, 60000);
+    const timer = setTimeout(() => { w.pending.delete(id); if (state.worker === w) state.worker = undefined; w.proc.kill(); reject(new Error("The calculation took too long")); }, 60000);
     w.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
     w.proc.stdin.write(JSON.stringify({ ...req, id }) + "\n");
   });
@@ -74,7 +74,8 @@ export function loadBuild(xml: string, opts: LoadOptions = {}): Promise<Summary 
 export function run<T>(key: string, xml: string, req: Record<string, unknown>): Promise<T> {
   return exclusive(async () => {
     if (state.worker?.loaded !== key) { await send({ cmd: "load", xml }); state.worker!.loaded = key; }
-    return send<T>(req);
+    // After an error the build in the engine may be half changed, so the next request loads it again.
+    try { return await send<T>(req); } catch (e) { if (state.worker) state.worker.loaded = ""; throw e; }
   });
 }
 

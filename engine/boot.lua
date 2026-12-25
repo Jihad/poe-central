@@ -20,3 +20,5 @@ end
 dofile("HeadlessWrapper.lua")
 json = require("dkjson")
 function emit(value) realStdout:write(json.encode(value), "\n"); realStdout:flush() end
+-- Path of Building lets memory grow fourfold before it cleans up, which is too much for a small server.
+collectgarbage("setpause", 120)
