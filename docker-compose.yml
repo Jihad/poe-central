@@ -1,0 +1,27 @@
+# The whole site: one container, and one volume that keeps accounts, builds and plans across updates.
+# In Coolify: New resource, public repository, build strategy Compose. The address and the invite code are filled in there.
+services:
+  app:
+    build:
+      context: .
+      args:
+        # Change this to a newer Path of Building release to update the calculations.
+        POB_VERSION: ${POB_VERSION:-v0.28.0}
+    environment:
+      # Coolify gives this service a domain and sends its visitors to port 3737.
+      - SERVICE_URL_APP_3737
+      # Only needs changing if the site says it does not know its own address.
+      - POE_CENTRAL_URL=${POE_CENTRAL_URL:-${SERVICE_URL_APP:-}}
+      # Registering takes this code. Coolify makes one up, and it can be changed there. Without it nobody can register.
+      - POE_CENTRAL_INVITE=${SERVICE_PASSWORD_INVITE:-}
+    volumes:
+      - saved:/saved
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3737/login').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+    restart: unless-stopped
+volumes:
+  saved:

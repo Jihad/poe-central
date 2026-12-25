@@ -1,0 +1,12 @@
+node_modules
+.next
+next-env.d.ts
+*.tsbuildinfo
+.DS_Store
+.env*
+
+# Path of Building and everything taken from the game, the wiki or poe.ninja is fetched by `npm run setup`, never committed.
+engine/pob
+# Accounts, builds and pictures. Only the made-up sample build belongs in the repository.
+data/*
+!data/demo.xml
