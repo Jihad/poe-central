@@ -63,6 +63,9 @@ label.field { display: grid; gap: 5px; font-size: .92rem; color: var(--soft); } 
 .chip { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: .92rem; cursor: pointer; color: var(--soft); }
 .chip:hover { color: var(--ink); } .chip[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .tag { font-size: .85rem; color: var(--soft); background: var(--raise); padding: 1px 8px; border-radius: 5px; }
+.working { display: grid; gap: 6px; max-width: 560px; } .working > p { margin: 0; } .working > p:last-child { display: flex; justify-content: space-between; gap: 12px; } .working > p:last-child span:last-child { white-space: nowrap; }
+.workbar { position: relative; height: 6px; border-radius: 3px; background: var(--raise); overflow: hidden; } .workbar i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--accent); transition: width .4s, left .4s; } .workbar i.step { width: 12%; } .bad-news .workbar i { background: var(--warn); }
+@media (prefers-reduced-motion: reduce) { .workbar i { transition: none; } }
 .notice { background: var(--raise); border-radius: 10px; padding: 13px 16px; } .notice.error { color: var(--bad); }
 
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 22px; margin: 0; }

@@ -1,7 +1,7 @@
 -- Gear: what each worn piece is worth, what a good replacement could do, other runes for its sockets, and a weighted trade search.
 -- The bare item, the rune swap and the headless trade search follow Path of Assistant (MIT, see NOTICE.md).
 return function(cmds, h)
-	local pick, clean, plain = h.pick, h.clean, h.plain
+	local pick, clean, plain, tick = h.pick, h.clean, h.plain, h.tick
 
 	local function wornSet() return build.calcsTab.mainEnv and build.calcsTab.mainEnv.weaponSet or build.itemsTab.activeItemSet.weaponSet end
 	-- Worn pieces the engine calculates with: not the other weapon set, and no jewels, flasks or charms.
@@ -72,7 +72,7 @@ return function(cmds, h)
 	end
 
 	-- A good find: the four modifiers that help most together, each one step below the best this character can wear.
-	local function target(p, mods, base, goal, try)
+	local function target(p, mods, base, goal, try, part)
 		local fam, left = {}, {}
 		for _, m in ipairs(mods) do if m.wear then local k = family(m); fam[k] = fam[k] or {}; table.insert(fam[k], m) end end
 		for _, f in pairs(fam) do table.sort(f, function(a, b) if a.level ~= b.level then return a.level > b.level end return a.id < b.id end); left[#left + 1] = f[math.min(2, #f)] end
@@ -83,7 +83,8 @@ return function(cmds, h)
 		local best = score(base, now, goal)
 		while #picked < 4 and #left > 0 do
 			local ranked = {}
-			for _, m in ipairs(left) do
+			for i, m in ipairs(left) do
+				part((#picked + i / #left) / 4)
 				local t = text
 				for _, l in ipairs(m.lines) do t = t .. "\n{range:0.5}" .. l end
 				local s = try(t)
@@ -108,7 +109,9 @@ return function(cmds, h)
 		local calc, b = build.calcsTab:GetMiscCalculator()
 		local base, out, t0, complete = pick(b), {}, os.clock(), true
 		if r.goal == "damage" and base.Damage <= 0 then return NODAMAGE end
-		for _, p in ipairs(pieces()) do
+		local all = pieces()
+		for at, p in ipairs(all) do
+			tick(at - 1, #all, p.name)
 			local item, raw = p.item, p.item:BuildRaw()
 			local function try(text)
 				local ok, s = pcall(function() local it = made(text); return it and pick(calc({ repSlotName = p.name, repItem = it })) end)
@@ -127,7 +130,7 @@ return function(cmds, h)
 					e.lines[#e.lines + 1] = { text = plain(ok and shown or l.line), mod = modOf(item, l.line), scaled = (item.catalyst and item.catalystQuality or 0) ~= 0 or nil, without = after, unread = l.extra ~= nil and l.extra ~= "" or nil }
 				end
 			end
-			if os.clock() - t0 < (r.budget or 30) then e.target = target(p, e.mods, base, r.goal, try) else e.untested, complete = true, false end
+			if os.clock() - t0 < (r.budget or 30) then e.target = target(p, e.mods, base, r.goal, try, function(x) tick(at - 1 + x, #all, p.name) end) else e.untested, complete = true, false end
 			out[#out + 1] = e
 		end
 		return { before = base, slots = out, complete = complete, level = build.characterLevel, skill = h.mainSkill(), assumes = h.assumes() }
@@ -151,8 +154,9 @@ return function(cmds, h)
 		for _, p in ipairs(all) do for _, n in ipairs(sockets(p.item)) do local _, id = limitOf(n); if id then worn[id] = (worn[id] or 0) + 1 end end end
 		local bonded = false
 		for _, n in pairs(build.spec.allocNodes) do for _, m in ipairs(n.modList or {}) do if m.name == "CanUseBonded" then bonded = true end end end
-		for _, p in ipairs(all) do
+		for piece, p in ipairs(all) do
 			local item = p.item
+			tick(piece - 1, #all, p.name)
 			if (item.itemSocketCount or 0) > 0 then
 				local now, raw = sockets(item), item:BuildRaw()
 				local function with(list)
@@ -184,7 +188,8 @@ return function(cmds, h)
 						seen[old] = at
 						if old ~= "None" then list[at] = "None"; e.runes[at].without = with(list) end
 						local _, oldId = limitOf(old)
-						if not bound[old] then for _, rune in ipairs(valid) do
+						if not bound[old] then for i, rune in ipairs(valid) do
+							tick(piece - 1 + (at - 1 + i / #valid) / #now, #all, p.name)
 							local max, id = limitOf(rune.name)
 							if rune.name ~= old and not (max and (worn[id] or 0) - (oldId == id and 1 or 0) >= max) then
 								list[at] = rune.name
@@ -222,6 +227,8 @@ return function(cmds, h)
 			local co, t0 = gen.calcContext and gen.calcContext.co, os.clock()
 			if not co then problem = "The trade search does not cover this kind of item"; return end
 			while coroutine.status(co) ~= "dead" do
+				tick(nil, nil, "Weighing every modifier for this slot")
+				h.alive()
 				local good, why = coroutine.resume(co, gen)
 				if not good then error(why, 0) end
 				if os.clock() - t0 > 20 then error("The trade search took too long", 0) end

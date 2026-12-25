@@ -57,6 +57,7 @@ Balance hotfixes reach the calculations only once Path of Building ships them.
 - `engine/gear.lua` rates worn pieces, tries runes and prepares the trade search. `engine/respec.lua` looks for points to move: a greedy search with swaps, so it finds a good plan, not a proven best one. The winner is applied and calculated from the start before it is shown. `lib/gear.ts` turns both into what the page says.
 - `lib/trade.ts` only builds a link. The app never sends a request to the trade site. If the site changes its links, edit that file.
 - `engine/guide.lua` and `lib/guide.ts` read the game's own `.build` guide files and compare them with a build. A guide is stored with the build it was added to and is private to that account.
+- While it calculates, the engine sends `progress` lines from its real loops (`tick` in `engine/worker.lua`). `lib/progress.ts` keeps them per request and `components/working.tsx` shows them. After 30 seconds of silence (60 while reading a build) the engine is restarted. A new slow command should call `tick`.
 
 ## Sources
 

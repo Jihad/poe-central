@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { call, message } from "@/components/client";
 import { Hover } from "@/components/hover";
+import { newJob, Working } from "@/components/working";
 import { slotName } from "@/components/pics";
 import { signed } from "@/lib/format";
 
@@ -14,12 +15,12 @@ export const Head = () => <div className="opt head" aria-hidden><span /><span />
 
 /** Runs one engine request when the tab opens. */
 export function useEngine<T>(build: number, req: object) {
-  const [data, set] = useState<T | null>(null), [error, setError] = useState("");
+  const [data, set] = useState<T | null>(null), [error, setError] = useState(""), [job, setJob] = useState(""), [turn, setTurn] = useState(0);
   const key = JSON.stringify(req);
-  useEffect(() => { let on = true; set(null); setError(""); call<T>("/api/engine", "POST", { build, ...JSON.parse(key) }).then((d) => on && set(d), (e) => on && setError(message(e))); return () => { on = false; }; }, [build, key]);
-  return { data, error };
+  useEffect(() => { let on = true; const id = newJob(); setJob(id); set(null); setError(""); call<T>("/api/engine", "POST", { build, ...JSON.parse(key) }, id).then((d) => on && set(d), (e) => on && setError(message(e))); return () => { on = false; }; }, [build, key, turn]);
+  return { data, wait: { error, job, again: () => setTurn(turn + 1) } };
 }
-export const State = ({ error, children = "Testing options on your build…" }: { error: string; children?: React.ReactNode }) => error ? <p className="notice error" role="alert">{error}</p> : <p className="soft" role="status">{children}</p>;
+export const State = ({ error, job, again, children = "Testing options on your build…" }: { error: string; job: string; again: () => void; children?: React.ReactNode }) => error ? <div className="notice error row" role="alert"><span>{error}</span><button type="button" className="btn mini" onClick={again}>Try again</button></div> : <Working job={job}>{children}</Working>;
 
 /** A slot in the middle of a sentence. */
 export const inWords = (s: string) => slotName(s).toLowerCase();

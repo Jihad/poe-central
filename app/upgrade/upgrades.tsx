@@ -11,6 +11,7 @@ import { pct, signed, whole } from "@/lib/format";
 import type { Item, Mod, Stats } from "@/lib/types";
 import { Gear } from "./gear";
 import { Move } from "./move";
+import { newJob, Working } from "@/components/working";
 import { Bar, Delta, Head, most, State, useEngine } from "./parts";
 import { Runes } from "./runes";
 
@@ -39,8 +40,8 @@ type SupportRes = { before: Stats; skill: string; full: boolean; replaces?: stri
 const SupportCard = ({ o, kind }: { o: Support; kind: string }) => <><header className="GEM"><b>{o.name}</b><span>{kind}</span></header>{o.lines.length > 0 && <ul>{o.lines.map((l, n) => <li key={n}>{l}</li>)}</ul>}{o.needs.length > 0 && <p className="warn">Not counted, because the build does not say yes to: {o.needs.join(" ")}</p>}<p className="dim">{o.description}</p></>;
 function Supports({ build, goal, name }: { build: number; goal: Goal; name: string }) {
   const [lineage, setLineage] = useState(false), [replace, setReplace] = useState("");
-  const { data, error } = useEngine<SupportRes>(build, { cmd: "supports", replace });
-  if (!data) return <State error={error} />;
+  const { data, wait } = useEngine<SupportRes>(build, { cmd: "supports", replace });
+  if (!data) return <State {...wait} />;
   const ranked = (Array.isArray(data.options) ? data.options : []).filter((o) => lineage || !o.lineage).map((o) => ({ ...o, ...change(o.after, data.before), when: catchOf(o.lines) ?? o.needs[0] })).filter((o) => score(o, goal) > 0.05).sort((a, b) => score(b, goal) - score(a, goal));
   // One row per gem: its best tier.
   const list = ranked.filter((o, n) => ranked.findIndex((x) => x.family === o.family) === n), always = list.filter((o) => !o.when).slice(0, 12), some = list.filter((o) => o.when).slice(0, 8);
@@ -64,10 +65,10 @@ function Supports({ build, goal, name }: { build: number; goal: Goal; name: stri
 type PassiveRes = { before: Stats; options: { id: number; name: string; type: string; cost: number; stats: string[]; unread: boolean; path: { name: string; icon?: string }[]; icon?: string; after: Stats }[] };
 function Passives({ build, goal, name }: { build: number; goal: Goal; name: string }) {
   const [dist, setDist] = useState(5);
-  const { data, error } = useEngine<PassiveRes>(build, { cmd: "passives", maxDist: dist });
+  const { data, wait } = useEngine<PassiveRes>(build, { cmd: "passives", maxDist: dist });
   const list = (data && Array.isArray(data.options) ? data.options : []).map((o) => { const c = change(o.after, data!.before); return { ...o, ...c, per: score(c, goal) / o.cost }; }).filter((o) => o.per > 0.02).sort((a, b) => b.per - a.per).slice(0, 15);
   return <div className="stack">{list[0] && <h2>Best value: {list[0].name}, {list[0].cost} point{list[0].cost > 1 && "s"} for {[Math.abs(list[0].dmg) >= .05 && `${signed(list[0].dmg)} damage`, Math.abs(list[0].ehp) >= .05 && `${signed(list[0].ehp)} defence`].filter(Boolean).join(" and ")}</h2>}<label className="row">Up to <select value={dist} onChange={(e) => setDist(+e.target.value)}>{[2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n}>{n}</option>)}</select> points away, best gain per point first</label>
-    {!data ? <State error={error} /> : list.length ? <div className="opts"><Head />{list.map((o) => <div className="opt" key={o.id}>
+    {!data ? <State {...wait} /> : list.length ? <div className="opts"><Head />{list.map((o) => <div className="opt" key={o.id}>
       <Hover className={`pic ${o.type === "Keystone" ? "skill" : "round"}`} label={o.name} card={<><NodeCard n={o} kind={o.type} />{o.unread && <p className="warn">Part of this is not in the numbers.</p>}<p className="dim">The way there</p><ul className="runes">{o.path.map((p, n) => <li key={n}><Pic src={p.icon} name={p.name} size={22} />{p.name}</li>)}</ul></>}><Pic src={o.icon} name={o.name} size={34} /></Hover>
       <span className="what"><b>{o.name} <span className="small dim">{o.cost} point{o.cost > 1 && "s"}{o.type === "Keystone" && ", keystone"}</span>{o.unread && <span className="small warn"> real gain may differ</span>}</b><small>{o.stats.join(". ")}</small></span><Bar v={o.dmg} max={most(list, "dmg")} /><Bar v={o.ehp} max={most(list, "ehp")} />
       <AddToPlan title={`Take ${o.name}`} note={`For ${name}. ${o.cost} points. Damage ${signed(o.dmg)}, effective hit points ${signed(o.ehp)}.`} /></div>)}</div> : <p className="soft">No measurable gain this close. Try a wider range.</p>}</div>;
@@ -86,18 +87,18 @@ const editable = (i?: Item) => {
 function TryItem({ build, level, items }: { build: number; level: number; items: Item[] }) {
   const [slot, setSlot] = useState(items.find((i) => i.slot === "Ring 1") ? "Ring 1" : items[0]?.slot ?? "");
   const [raw, setRaw] = useState(() => editable(items.find((i) => i.slot === slot)));
-  const [res, setRes] = useState<ItemRes | null>(null), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<ItemRes | null>(null), [error, setError] = useState(""), [busy, setBusy] = useState("");
   const c = res && change(res.after, res.before);
   const verdict = !res || !c ? "" : c.dmg > 0.5 && c.ehp > 0.5 ? "Better at both" : c.dmg < -0.5 && c.ehp < -0.5 ? "Worse at both" : Math.abs(c.dmg) <= 0.5 && Math.abs(c.ehp) <= 0.5 ? "About the same" : c.dmg > 0.5 && c.ehp >= -0.5 ? "More damage" : c.ehp > 0.5 && c.dmg >= -0.5 ? "Tankier" : c.dmg > 0 ? "A trade: more damage, less defence" : c.ehp > 0 ? "A trade: more defence, less damage" : "Worse";
   const short = res ? (["Str", "Dex", "Int"] as const).filter((a) => (res.after[`Req${a}`] ?? 0) > (res.after[a] ?? 0) && (res.before[`Req${a}`] ?? 0) <= (res.before[a] ?? 0)) : [];
   const pick = (to: string) => { if (to === slot) return; setSlot(to); setRaw(editable(items.find((i) => i.slot === to))); setRes(null); setError(""); };
   const worn = items.find((i) => i.slot === slot);
   return <div className="try"><section><h2>1. Pick a slot</h2><Doll items={items} picked={slot} onPick={pick} />{worn?.name && <details className="wear"><summary>What you wear now</summary><div className="card still"><ItemCard i={worn} /></div></details>}</section>
-    <form className="stack" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setError(""); try { setRes(await call<ItemRes>("/api/engine", "POST", { build, cmd: "item", slot, raw })); } catch (x) { setRes(null); setError(message(x)); } setBusy(false); }}>
+    <form className="stack" onSubmit={async (e) => { e.preventDefault(); const job = newJob(); setBusy(job); setError(""); try { setRes(await call<ItemRes>("/api/engine", "POST", { build, cmd: "item", slot, raw }, job)); } catch (x) { setRes(null); setError(message(x)); } setBusy(""); }}>
     <h2>2. Change it to the new item</h2><p className="small soft">Starts as the {worn?.name ?? "empty slot"} you wear. Match the lines to the item on your PS5, or paste one copied from a PC or a trade site.</p>
     <label className="field"><span className="sr">Item text</span><textarea rows={12} value={raw} onChange={(e) => setRaw(e.target.value)} spellCheck={false} /></label>
     <div className="chips" role="group" aria-label="Add a modifier">{QUICK.map((q) => <button type="button" key={q} className="chip" onClick={() => setRaw(raw.trimEnd() + "\n" + q)}>{q}</button>)}</div>
-    <div><button className="btn main" disabled={busy}>{busy ? "Testing…" : "Test this item"}</button></div>{error && <p className="notice error" role="alert">{error}</p>}</form>
+    <div><button className="btn main" disabled={!!busy}>{busy ? "Testing…" : "Test this item"}</button></div>{busy && <Working job={busy} />}{error && <p className="notice error" role="alert">{error}</p>}</form>
     <section aria-live="polite"><h2>3. {res && c ? `Verdict: ${verdict.charAt(0).toLowerCase()}${verdict.slice(1)}` : "See the verdict"}</h2>{res && c ? <><p className="soft">{res.name} in {slot}</p>
       <table><tbody>{SHOW.map(([k, l, g]) => { const a = res.before[k] ?? 0, b = res.after[k] ?? 0; if (Math.abs(a - b) < 0.005) return null; const isPct = /Resist/.test(k), sp = k === "EffectiveMovementSpeedMod"; const f = (n: number) => sp ? `${Math.round(n * 100)}%` : whole(n) + (isPct ? "%" : "");
         return <tr key={k}><td><span className="with"><Glyph g={g} />{l}</span></td><td className="r">{f(a)} → {f(b)}</td><td className="r">{isPct ? <span className={b > a ? "good" : "bad"}>{b > a ? "+" : "−"}{Math.abs(b - a)}</span> : <Delta v={pct(b, a)} />}</td></tr>; })}</tbody></table>

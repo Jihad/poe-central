@@ -1,12 +1,17 @@
+import { randomUUID } from "node:crypto";
+import { Suspense } from "react";
 import { AddToPlan, PickBuild } from "@/components/actions";
 import { Hover } from "@/components/hover";
 import { Pic } from "@/components/icon";
 import { NodeCard, slotName } from "@/components/pics";
+import { Working } from "@/components/working";
 import { ask } from "@/lib/answers";
 import { current } from "@/lib/current";
 import { getGuide } from "@/lib/db";
-import { compareGuide, ids, type Found, type GuideView, type Have, type Row, type SlotView } from "@/lib/guide";
+import { compareGuide, ids, type Stage, type Found, type GuideView, type Have, type Row, type SlotView } from "@/lib/guide";
 import { gemIcon, itemIcon, nodeIcon } from "@/lib/icons";
+import { track } from "@/lib/progress";
+import type { Snapshot } from "@/lib/types";
 import { AddGuide, PickStage } from "./guide";
 export const metadata = { title: "Follow a guide" };
 
@@ -23,14 +28,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ b
   const { user, snap, options } = await current((await searchParams).b);
   if (!snap) return <p>No build yet.</p>;
   const saved = snap.demo ? null : getGuide(user.id, snap.build), stage = saved?.guide.stages[saved.stage];
-  let view: GuideView | null = null, error = "";
-  if (stage) try { view = compareGuide(stage, snap.summary, await ask<Found>(snap.id, { cmd: "guide", ...ids(stage) })); } catch (e) { error = e instanceof Error ? e.message : "This guide could not be compared"; }
-  const first = view && (view.slots.find((s) => s.unique?.state === "missing" && !s.from)?.unique?.name ?? view.skills.find((k) => k.state === "missing")?.name ?? view.slots.flatMap((s) => (s.from ? [] : s.wants)).find((w) => w.state === "missing")?.name ?? view.passives.find((p) => p.state === "missing")?.name);
+  const job = randomUUID();
   return <><header className="top"><div><h1>Follow a guide</h1><p className="soft">{stage && saved ? <>{saved.guide.stages.length > 1 ? stage.name.split(" - ").slice(1).join(" - ") || stage.name : stage.name}{stage.author && ` by ${stage.author}`}{stage.link && <>, <a href={stage.link} target="_blank" rel="noreferrer">open the guide</a></>}</> : "See what a build guide asks for that you do not have yet."}</p></div><PickBuild value={snap.build} options={options} /></header>
     {snap.demo ? <p className="notice">This is the sample build. Add your own under Builds, then come back with a guide.</p> : !saved || !stage ? <AddGuide build={snap.build} /> : <>
       <div className="row between">{saved.guide.stages.length > 1 ? <PickStage build={snap.build} value={saved.stage} stages={shortNames(saved.guide.stages.map((s) => s.name))} level={snap.summary.level} /> : <span />}<AddGuide build={snap.build} replace /></div>
-      {error && <p className="notice error" role="alert">{error}</p>}
-      {view && <Checklist key={`${snap.id}:${saved.stage}:${saved.addedAt}`} v={view} level={snap.summary.level} name={snap.name} mine={snap.summary.ascendancy} first={first ?? undefined} intro={stage.description} />}</>}</>;
+      <Suspense key={`${snap.id}:${saved.stage}:${saved.addedAt}`} fallback={<Working job={job}>Comparing the guide with your build…</Working>}><Compared stage={stage} snap={snap} user={user.id} job={job} /></Suspense></>}</>;
+}
+
+async function Compared({ stage, snap, user, job }: { stage: Stage; snap: Snapshot; user: string; job: string }) {
+  let view: GuideView | null = null, error = "";
+  try { view = compareGuide(stage, snap.summary, await track(job, user, () => ask<Found>(snap.id, { cmd: "guide", ...ids(stage) }))); } catch (e) { error = e instanceof Error ? e.message : "This guide could not be compared"; }
+  const first = view && (view.slots.find((s) => s.unique?.state === "missing" && !s.from)?.unique?.name ?? view.skills.find((k) => k.state === "missing")?.name ?? view.slots.flatMap((s) => (s.from ? [] : s.wants)).find((w) => w.state === "missing")?.name ?? view.passives.find((p) => p.state === "missing")?.name);
+  return view ? <Checklist v={view} level={snap.summary.level} name={snap.name} mine={snap.summary.ascendancy} first={first ?? undefined} intro={stage.description} /> : <p className="notice error" role="alert">{error}</p>;
 }
 
 function Checklist({ v, level, name, mine, first, intro }: { v: GuideView; level: number; name: string; mine: string; first?: string; intro: string }) {

@@ -119,6 +119,8 @@ return function(cmds, h)
 		local function run(p, set, choice)
 			if os.clock() - began > seconds or left <= 0 then error(STOP) end
 			left = left - 1; tested = tested + 1
+			-- How much of its time or tries is used up. It often finds the best plan sooner.
+			h.tick(math.max((os.clock() - began) / seconds, tested / (tested + left)), 1, ("%d ways tried"):format(tested))
 			local add, rem = {}, {}
 			for _, a in ipairs(p.add) do add[allocated(a[1], a[2], choice or attribute)] = true end
 			for id in pairs(p.remove) do rem[spec.nodes[id]] = true end
@@ -409,6 +411,7 @@ return function(cmds, h)
 		local seen = {}
 		for _, x in ipairs(ranked) do
 			if size(seen) >= 5 then break end
+			h.tick(1, 1, "Checking the best plan on the whole build")
 			local p = x.p
 			if not seen[key(p)] then
 				seen[key(p)] = true

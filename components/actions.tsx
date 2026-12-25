@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { call, message } from "./client";
+import { newJob, Working } from "./working";
 
 /** A button that sends one request, then refreshes the page. */
 export function Act({ url, method = "POST", data, children, done, className = "btn", confirm }: { url: string; method?: string; data?: unknown; children: React.ReactNode; done?: string; className?: string; confirm?: string }) {
@@ -34,11 +35,10 @@ export function PickVersion({ value, options, name, label }: { value: number; op
 
 export function Settings({ id, enemy, mainGroup, penalty, skills }: { id: number; enemy: string; mainGroup: number; penalty: number; skills: { index: number; name: string }[] }) {
   const router = useRouter();
-  const [busy, setBusy] = useState(false), [error, setError] = useState("");
-  const save = async (data: object) => { setBusy(true); setError(""); try { await call(`/api/versions/${id}`, "PATCH", data); router.refresh(); } catch (e) { setError(message(e)); } setBusy(false); };
+  const [busy, setBusy] = useState(""), [error, setError] = useState("");
+  const save = async (data: object) => { const job = newJob(); setBusy(job); setError(""); try { await call(`/api/versions/${id}`, "PATCH", data, job); router.refresh(); } catch (e) { setError(message(e)); } setBusy(""); };
   return <div className="settings"><div className="row end">
-    <label className="field">Damage is for<select disabled={busy} value={mainGroup} onChange={(e) => save({ mainGroup: +e.target.value })}>{skills.map((s) => <option key={s.index} value={s.index}>{s.name}</option>)}</select></label>
-    <label className="field">Fighting<select disabled={busy} value={enemy} onChange={(e) => save({ enemy: e.target.value })}><option value="None">Normal monsters</option><option value="Boss">A boss</option><option value="Pinnacle">A pinnacle boss</option><option value="Uber">An uber pinnacle boss</option></select></label>
-    <label className="field">Resistance penalty<select disabled={busy} value={penalty} onChange={(e) => save({ resistancePenalty: +e.target.value })}>{[["Act 1", 0], ["Act 2", -10], ["Act 3", -20], ["Act 4", -30], ["Act 5", -40], ["Act 6", -50], ["Endgame", -60]].map(([n, v]) => <option key={v} value={v}>{n} ({v}%)</option>)}</select></label>
-    {busy && <span className="soft">Recalculating…</span>}</div>{error && <p className="notice error" role="alert">{error}</p>}</div>;
+    <label className="field">Damage is for<select disabled={!!busy} value={mainGroup} onChange={(e) => save({ mainGroup: +e.target.value })}>{skills.map((s) => <option key={s.index} value={s.index}>{s.name}</option>)}</select></label>
+    <label className="field">Fighting<select disabled={!!busy} value={enemy} onChange={(e) => save({ enemy: e.target.value })}><option value="None">Normal monsters</option><option value="Boss">A boss</option><option value="Pinnacle">A pinnacle boss</option><option value="Uber">An uber pinnacle boss</option></select></label>
+    <label className="field">Resistance penalty<select disabled={!!busy} value={penalty} onChange={(e) => save({ resistancePenalty: +e.target.value })}>{[["Act 1", 0], ["Act 2", -10], ["Act 3", -20], ["Act 4", -30], ["Act 5", -40], ["Act 6", -50], ["Endgame", -60]].map(([n, v]) => <option key={v} value={v}>{n} ({v}%)</option>)}</select></label></div>{busy && <Working job={busy}>Recalculating the build…</Working>}{error && <p className="notice error" role="alert">{error}</p>}</div>;
 }

@@ -5,20 +5,21 @@ import { useRef, useState } from "react";
 import { Act } from "@/components/actions";
 import { call, message } from "@/components/client";
 import { Pic } from "@/components/icon";
+import { newJob, Working } from "@/components/working";
 import { ago, day, short } from "@/lib/format";
 import type { Build } from "@/lib/types";
 type Entry = Build & { face?: string };
 
 /** Paste is all it takes: a complete code or link is sent right away. */
-function Paste({ label, busy, send }: { label: string; busy: boolean; send: (code: string) => void }) {
+function Paste({ label, busy, send }: { label: string; busy: string; send: (code: string) => void }) {
   const [code, setCode] = useState("");
-  return <><label className="field">{label}<textarea required rows={3} value={code} disabled={busy} spellCheck={false} placeholder="Paste here and it starts by itself" onChange={(e) => setCode(e.target.value)}
+  return <><label className="field">{label}<textarea required rows={3} value={code} disabled={!!busy} spellCheck={false} placeholder="Paste here and it starts by itself" onChange={(e) => setCode(e.target.value)}
     onPaste={(e) => { const t = e.clipboardData.getData("text").trim(); if (!code && t.length > 12) { e.preventDefault(); setCode(t); send(t); } }} /></label>
-    {code && !busy && <div><button type="button" className="btn main" onClick={() => send(code)}>Try again</button></div>}{busy && <p className="soft" role="status">Calculating…</p>}</>;
+    {code && !busy && <div><button type="button" className="btn main" onClick={() => send(code)}>Try again</button></div>}{busy && <Working job={busy}>Calculating the build…</Working>}</>;
 }
 function Add({ first }: { first: boolean }) {
-  const router = useRouter(), [mine, setMine] = useState(true), [name, setName] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [done, setDone] = useState(0);
-  const send = async (code: string) => { setBusy(true); setError(""); try { await call("/api/builds", "POST", { code, name, mine }); setName(""); setDone(done + 1); router.refresh(); } catch (e) { setError(message(e)); } setBusy(false); };
+  const router = useRouter(), [mine, setMine] = useState(true), [name, setName] = useState(""), [busy, setBusy] = useState(""), [error, setError] = useState(""), [done, setDone] = useState(0);
+  const send = async (code: string) => { const job = newJob(); setBusy(job); setError(""); try { await call("/api/builds", "POST", { code, name, mine }, job); setName(""); setDone(done + 1); router.refresh(); } catch (e) { setError(message(e)); } setBusy(""); };
   return <section className="stack add"><h2>Add a build</h2>
     <div className="chips" role="group" aria-label="Whose build"><button type="button" className="chip" aria-pressed={mine} onClick={() => setMine(true)}>Mine</button><button type="button" className="chip" aria-pressed={!mine} onClick={() => setMine(false)}>Someone else&apos;s</button></div>
     <label className="field">Name (optional)<input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder={mine ? "Your character" : "Whose build it is"} /></label>
@@ -31,9 +32,9 @@ function Add({ first }: { first: boolean }) {
 }
 
 function Row({ b, mine }: { b: Entry; mine?: Entry }) {
-  const router = useRouter(), menu = useRef<HTMLDetailsElement>(null), [sync, setSync] = useState(false), [busy, setBusy] = useState(false), [note, setNote] = useState(""), [error, setError] = useState(""), [name, setName] = useState(b.name);
+  const router = useRouter(), menu = useRef<HTMLDetailsElement>(null), [sync, setSync] = useState(false), [busy, setBusy] = useState(""), [note, setNote] = useState(""), [error, setError] = useState(""), [name, setName] = useState(b.name);
   const v = b.versions[0], before = b.versions[1], url = `/api/builds/${b.id}`, foe = mine && mine.id !== b.id ? mine : undefined;
-  const send = async (code: string) => { setBusy(true); setError(""); setNote(""); try { const r = await call<{ changed: boolean }>(url, "POST", { code }); setNote(r.changed ? "Synced. The version before it is kept." : "Synced. Nothing had changed."); setSync(false); router.refresh(); } catch (e) { setError(message(e)); } setBusy(false); };
+  const send = async (code: string) => { const job = newJob(); setBusy(job); setError(""); setNote(""); try { const r = await call<{ changed: boolean }>(url, "POST", { code }, job); setNote(r.changed ? "Synced. The version before it is kept." : "Synced. Nothing had changed."); setSync(false); router.refresh(); } catch (e) { setError(message(e)); } setBusy(""); };
   const change = async (data: object) => { setError(""); try { await call(url, "PATCH", data); if (menu.current) menu.current.open = false; router.refresh(); } catch (e) { setError(message(e)); } };
   return <article className={`build ${b.active ? "on" : ""}`}>
     <Pic src={b.face} name={b.name} size={52} />

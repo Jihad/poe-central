@@ -1,6 +1,7 @@
 import "server-only";
 import { me, type User } from "./auth";
 import { allowed } from "./hosts";
+import { track } from "./progress";
 /** Wraps a route: known addresses and signed-in people only, and errors become a readable message. */
 export function api<C>(fn: (req: Request, ctx: C, user: User) => Promise<unknown>) {
   return async (req: Request, ctx: C) => {
@@ -10,7 +11,7 @@ export function api<C>(fn: (req: Request, ctx: C, user: User) => Promise<unknown
     try {
       const user = await me();
       if (!user) return Response.json({ error: "Please sign in again" }, { status: 401 });
-      const r = await fn(req, ctx, user);
+      const r = await track(req.headers.get("x-job"), user.id, () => fn(req, ctx, user));
       return r instanceof Response ? r : Response.json(r ?? { ok: true });
     } catch (e) { return Response.json({ error: e instanceof Error ? e.message : "Something went wrong" }, { status: 400 }); }
   };

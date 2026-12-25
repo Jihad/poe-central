@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { getXml } from "./db";
 import { run } from "./engine";
+import { follow } from "./progress";
 
 // The engine answers the same question about the same build the same way, so answers are kept. Do not change what this returns: others get the same object.
 const g = globalThis as unknown as { __answers?: Map<string, Promise<unknown>> };
@@ -12,7 +13,7 @@ export function ask<T>(id: number, req: Record<string, unknown>): Promise<T> {
   if (!xml) throw new Error("That build no longer exists");
   const hash = createHash("sha1").update(xml).digest("hex"), key = `${hash}|${JSON.stringify(req)}`;
   const old = kept.get(key) as Promise<T> | undefined;
-  if (old) { kept.delete(key); kept.set(key, old); return old; }
+  if (old) { follow(old); kept.delete(key); kept.set(key, old); return old; }
   if (kept.size >= 60) kept.delete(kept.keys().next().value!);
   const p = run<T>(hash, xml, req);
   kept.set(key, p);

@@ -6,14 +6,15 @@ import { call, message } from "@/components/client";
 import { Glyph, glyphFor } from "@/components/glyph";
 import { Hover } from "@/components/hover";
 import { Pic } from "@/components/icon";
+import { newJob, Working } from "@/components/working";
 import { whole } from "@/lib/format";
 import type { Group, NumberPart, TextPart, View } from "@/lib/howview";
 
 const FOE: Record<string, string> = { None: "a normal monster", Boss: "a boss", Pinnacle: "a pinnacle boss", Uber: "an uber pinnacle boss" };
 function useHow<T>(build: number, of: string, part: "text" | "numbers", skip = false) {
-  const [state, set] = useState<{ key: string; data?: T; error?: string }>({ key: "" }), key = `${build}:${of}`;
-  useEffect(() => { if (skip) return; let on = true; call<T>("/api/how", "POST", { build, of, part }).then((data) => on && set({ key, data }), (e) => on && set({ key, error: message(e) })); return () => { on = false; }; }, [build, of, part, key, skip]);
-  return { data: state.key === key ? state.data : undefined, last: state.data, error: state.key === key ? state.error : undefined };
+  const [state, set] = useState<{ key: string; data?: T; error?: string }>({ key: "" }), [job, setJob] = useState(""), key = `${build}:${of}`;
+  useEffect(() => { if (skip) return; let on = true; const id = newJob(); setJob(id); call<T>("/api/how", "POST", { build, of, part }, id).then((data) => on && set({ key, data }), (e) => on && set({ key, error: message(e) })); return () => { on = false; }; }, [build, of, part, key, skip]);
+  return { data: state.key === key ? state.data : undefined, last: state.data, error: state.key === key ? state.error : undefined, job };
 }
 const few = (n: number) => (n >= 100 ? whole(n) : n.toFixed(1).replace(/\.0$/, ""));
 
@@ -43,23 +44,23 @@ function Groups({ groups, name, to, self }: { groups: Group[]; name: string; sel
 }
 
 export function How({ build, of, enemy }: { build: number; of: string; enemy: string }) {
-  const { data: d, last, error } = useHow<TextPart>(build, of, "text"), strip = d ?? last;
-  const numbers = !d || d.subject.kind !== "loop", { data: n, error: lost } = useHow<NumberPart>(build, d?.subject.key ?? of, "numbers", !d || !numbers);
+  const { data: d, last, error, job } = useHow<TextPart>(build, of, "text"), strip = d ?? last;
+  const numbers = !d || d.subject.kind !== "loop", { data: n, error: lost, job: job2 } = useHow<NumberPart>(build, d?.subject.key ?? of, "numbers", !d || !numbers);
   const to = (key?: string) => (key && strip && [...strip.skills, ...strip.resources].some((x) => x.key === key) ? `/how?b=${build}&of=${key}` : undefined), at = d?.subject.key ?? of;
   if (error) return <p className="notice error" role="alert">{error}</p>;
-  if (!strip) return <p className="soft" role="status">Reading your build…</p>;
+  if (!strip) return <Working job={job}>Reading your build…</Working>;
   return <div className="stack how">
     <nav className="subjects" aria-label="What to explain"><div>{strip.skills.map((s) => <Link key={s.key} href={to(s.key)!} scroll={false} aria-current={s.key === at ? "true" : undefined} title={s.name}><Pic src={s.icon} name={s.name} size={38} /><span>{s.name}</span></Link>)}</div>
       <div className="chips">{strip.resources.map((r) => <Link key={r.key} className="chip" href={to(r.key)!} scroll={false} aria-current={r.key === at ? "true" : undefined}>{r.name}</Link>)}</div></nav>
-    {!d ? <p className="soft" role="status">Reading what the game says…</p> : <>
+    {!d ? <Working job={job}>Reading what the game says…</Working> : <>
       {d.subject.missing && <p className="notice">That skill is not in this build, so here is your main skill.</p>}
       <header className="subject">{d.subject.icon && <Pic src={d.subject.icon} name={d.subject.name} size={52} />}<div><h2>{d.subject.name}</h2>{d.subject.desc && <p className="soft">{d.subject.desc}</p>}{d.subject.rule && <p className="soft pre">{d.subject.rule.split("\n\n")[0]}</p>}
         {!!d.subject.user?.length && <p className="with small">Used by {d.subject.user.map((u) => <Link key={u.key} className="with" href={to(u.key) ?? `/how?b=${build}`} scroll={false}><Pic src={u.icon} name={u.name} size={24} />{u.name}</Link>)}</p>}</div></header>
       {d.steps.length > 0 && <Steps steps={d.steps} to={to} />}
       {d.loops.map((l) => <section key={l.key} className="stack tight"><div className="section-h"><h2>{l.name}</h2>{l.rule && d.subject.key !== l.key && <Hover className="term small soft" card={<p className="pre">{l.rule}</p>}>What is {l.name}?</Hover>}</div>
         {l.method.map((m) => <p key={m} className="says">{m}</p>)}{l.caution && <p className="warn small">{l.caution}</p>}<Groups groups={l.groups} name={l.name} to={to} self={d.subject.kind === "skill" && d.loops[0] === l ? d.subject.name : undefined} /></section>)}
-      {d.subject.kind === "measured" && <Measured n={n} error={lost} name={d.subject.name} to={to} foe={FOE[enemy] ?? "a boss"} />}
-      {d.subject.kind === "skill" && <Damage n={n} error={lost} name={d.subject.name} foe={FOE[enemy] ?? "a boss"} build={build} main={d.subject.main} to={to} />}
+      {d.subject.kind === "measured" && <Measured job={job2} n={n} error={lost} name={d.subject.name} to={to} foe={FOE[enemy] ?? "a boss"} />}
+      {d.subject.kind === "skill" && <Damage job={job2} n={n} error={lost} name={d.subject.name} foe={FOE[enemy] ?? "a boss"} build={build} main={d.subject.main} to={to} />}
       {(d.gives.length > 0 || d.uses.length > 0) && <section className="stack tight"><h2>How {d.subject.name} ties in</h2>
         <div className="ties">{d.uses.map((u) => <div key={u.key}><h3><Link href={to(u.key) ?? "#"} scroll={false}>{u.name}</Link></h3><Lines rows={u.rows} to={to} /></div>)}
           {d.gives.map((x) => <div key={x.title}><h3>{x.title}</h3>{x.line && <p className="says">{x.line}</p>}<Lines rows={x.who} to={to} /></div>)}</div></section>}
@@ -70,9 +71,9 @@ export function How({ build, of, enemy }: { build: number; of: string; enemy: st
 const Steps = ({ steps, to }: { steps: TextPart["steps"]; to: (k?: string) => string | undefined }) => <ol className="flow">{steps.map((s, n) => <li key={n}><span className="with">{s.who.map((v, k) => <Hover key={k} className={`face k-${v.kind}`} label={v.name} card={<Card v={v} />}><Face v={v} size={34} /></Hover>)}{!s.who.length && !s.link && <span className="warn small">Nothing in your build</span>}</span>
   <b>{s.link && to(s.link) ? <Link href={to(s.link)!} scroll={false}>{s.title}</Link> : s.title}</b><small className="soft">{s.who.map((v) => v.name).join(", ")}</small>{s.quote && <small className="dim">{s.quote}</small>}</li>)}</ol>;
 
-function Damage({ n, error, name, foe, build, main, to }: { n?: NumberPart; error?: string; name: string; foe: string; build: number; main?: boolean; to: (k?: string) => string | undefined }) {
+function Damage({ job, n, error, name, foe, build, main, to }: { job: string; n?: NumberPart; error?: string; name: string; foe: string; build: number; main?: boolean; to: (k?: string) => string | undefined }) {
   if (error) return <p className="notice error" role="alert">{error}</p>;
-  if (!n) return <p className="soft" role="status">Taking things away one at a time to see what the damage rests on…</p>;
+  if (!n) return <Working job={job}>Taking things away one at a time to see what the damage rests on…</Working>;
   if (!n.damage) return <section className="stack tight"><h2>Damage</h2><p className="soft">Path of Building has no damage number for {name}, so nothing can be measured here.</p></section>;
   const max = n.rows[0]?.value;
   return <section className="stack tight"><div className="section-h"><h2>What its damage rests on</h2><span className="soft small">{whole(n.damage)} a second{n.minion ? " from one minion" : ""} against {foe}</span></div>
@@ -84,9 +85,9 @@ function Damage({ n, error, name, foe, build, main, to }: { n?: NumberPart; erro
         {main && <p className="small">For what could add more damage, see <Link href={`/upgrade?b=${build}`}>Upgrades</Link>.</p>}</div></div></section>;
 }
 
-function Measured({ n, error, name, to, foe }: { n?: NumberPart; error?: string; name: string; to: (k?: string) => string | undefined; foe: string }) {
+function Measured({ job, n, error, name, to, foe }: { job: string; n?: NumberPart; error?: string; name: string; to: (k?: string) => string | undefined; foe: string }) {
   if (error) return <p className="notice error" role="alert">{error}</p>;
-  if (!n) return <p className="soft" role="status">Taking things away one at a time to see what your {name.toLowerCase()} rests on…</p>;
+  if (!n) return <Working job={job}>Taking things away one at a time to see what your {name.toLowerCase()} rests on…</Working>;
   const have = n.groups.filter((x) => !x.could.length && x.have.length), could = n.groups.filter((x) => x.could.length), m = n.mana, short = m ? m.cost - m.regen - m.leech : 0;
   const side = (l: Group[], plan?: string) => l.map((x) => <div key={x.title}><h3>{x.title}{x.unit && <span className="small dim"> {x.unit}</span>}</h3><Lines rows={plan ? x.could : x.have} first={6} max={(plan ? x.could : x.have)[0].value === undefined ? undefined : Math.max(...(plan ? x.could : x.have).map((v) => v.value ?? 0))} sign={plan ? "+" : ""} plan={plan} to={to} /></div>);
   return <section className="stack tight">{m && <p>{m.cost <= 0 ? <>{m.skill} costs no mana.</> : <>If you use {m.skill} without stopping it costs <b>{whole(m.cost)}</b> mana a second. You regenerate <b>{whole(m.regen)}</b>{m.leech > 0 && <> and leech about <b>{whole(m.leech)}</b> from {foe}</>}. {short > 0 ? <>That empties your {whole(m.pool)} mana in about <b>{(m.pool / short).toFixed(0)} seconds</b>, before flasks.</> : <>That keeps up.</>}</>}</p>}

@@ -16,7 +16,22 @@ local STATS = { "Life", "LifeUnreserved", "Mana", "ManaUnreserved", "EnergyShiel
 	"Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt", "LootRarity",
 	"StunThreshold", "AilmentThreshold", "EnergyShieldRecharge", "AreaOfEffectRadius", "PresenceRadius", "ManaLeechGainRate", "LifeLeechGainRate", "EnergyShieldLeechGainRate" }
 
+-- Signs of life for the page that waits: which request this is, and how far it got. Only real work sends them, never a clock.
+local now, last = {}, 0
+local function signal(force)
+	if not now.id or not force and os.clock() - last < .1 then return end
+	last = os.clock()
+	emit({ id = now.id, progress = { step = now.step or "Calculating", done = now.done, of = now.of } })
+end
+-- `done` may be a fraction. A new step is sent at once.
+local function tick(done, of, step)
+	local new = step and step ~= now.step and not step:match("%d")
+	now.done, now.of, now.step = done, of, step or now.step
+	signal(new)
+end
+
 local function pick(o)
+	signal()
 	local r = {}
 	for _, k in ipairs(STATS) do
 		local v = o[k]
@@ -230,7 +245,8 @@ function cmds.passives(r)
 	end
 	table.sort(cands, function(a, b) if a.pathDist ~= b.pathDist then return a.pathDist < b.pathDist end return a.id < b.id end)
 	local t0, out, skipped = os.clock(), {}, 0
-	for _, n in ipairs(cands) do
+	for i, n in ipairs(cands) do
+		tick(i - 1, #cands, "Trying passives near your tree")
 		if os.clock() - t0 > (r.budget or 20) then skipped = skipped + 1 else
 			local add = {}
 			for _, p in pairs(n.path) do add[p] = true end
@@ -278,8 +294,11 @@ function cmds.supports(r)
 	local old = list[at]
 	local options = {}
 	local t0 = os.clock()
+	local at0, all0 = 0, 0
+	for _ in pairs(build.data.gems) do all0 = all0 + 1 end
 	for id, gd in pairs(build.data.gems) do
 		local ge = gd.grantedEffect
+		at0 = at0 + 1; tick(at0, all0, "Trying every support gem")
 		-- Tier 0 supports that are not lineage gems were removed in 1.0 and only linger in the data.
 		if ge.support and (ge.isLineage or (gd.Tier or 0) > 0) and not ge.hidden and not ge.legacy and not ge.fromItem and not ge.fromTree and not used[gd.gemFamily or gd.name] and not used[gd.name]
 			and calcLib.canGrantedEffectSupportActiveSkill(ge, active) and os.clock() - t0 < 25 then
@@ -323,7 +342,10 @@ function cmds.weights(r)
 	end
 	for key, l in pairs(tiers) do table.sort(l, function(a, b) return a.level > b.level end); best[key] = l[math.min(2, #l)] end
 	local before, out, t0 = try(raw), {}, os.clock()
+	local at, all = 0, 0
+	for _ in pairs(best) do all = all + 1 end
 	for _, mod in pairs(best) do
+		at = at + 1; tick(at, all, "Trying every modifier")
 		if os.clock() - t0 < 25 then
 			local text, shown = raw, {}
 			for _, l in ipairs(mod) do text = text .. "\n{range:0.5}" .. l; shown[#shown + 1] = clean(itemLib.applyRange(l, 0.5, 1)) end
@@ -462,6 +484,7 @@ end
 local KEEP = { "Mana", "ManaUnreserved", "ManaRegenRecovery", "ManaPerSecondCost", "ManaLeechGainRate", "Life", "LifeUnreserved", "EnergyShield", "Spirit", "SpiritUnreserved" }
 local function skillOf(env) local m = env and env.player and env.player.mainSkill; return m and m.activeEffect and m.activeEffect.grantedEffect end
 local function figures(o, env)
+	signal()
 	local r = {}
 	for _, k in ipairs(KEEP) do local v = o[k]; r[k] = type(v) == "number" and v == v and math.abs(v) < math.huge and v or 0 end
 	local m = env and env.player.mainSkill
@@ -571,7 +594,8 @@ function cmds.without(r)
 		end
 		local function differs(a, b) for k, v in pairs(a) do if type(v) == "number" and math.abs(v - (b[k] or 0)) > math.max(1e-6, math.abs(v) * 1e-6) then return true end end end
 		local quiet = {}
-		for _, t in ipairs(tests) do
+		for i, t in ipairs(tests) do
+			tick(i, #tests, "Taking away one thing at a time")
 			t.after = measure(t)
 			if t.mods then t.wait = {}; for _, m in ipairs(t.mods) do waits(m, t.wait) end end
 			if t.after then
@@ -596,7 +620,8 @@ function cmds.without(r)
 			if not t.covered then for _, q in ipairs(t.wait or {}) do if q.type == "check" then flip(q.var, true, clean(q.label), t) end end end
 		end
 		table.sort(order, function(a, b) return a.var < b.var end)
-		for _, f in ipairs(order) do
+		for i, f in ipairs(order) do
+			tick(i - 1, #order, "Checking what only counts in some situations")
 			local was = input[f.var]
 			input[f.var] = f.value
 			local ok, base2, who = pcall(start)
@@ -636,6 +661,7 @@ function cmds.mana(r)
 		-- Only things that say they are about mana or cost: more damage also leeches a little more, which is not why anyone takes it.
 		local function about(lines) for _, l in ipairs(lines) do if l:find("Mana") or l:find("Cost") then return true end end end
 		local idle = 0.5
+		tick(nil, nil, "Looking for more mana")
 		local function try(row, run)
 			if not about(row.lines) then return end
 			local ok, o, env = pcall(run)
@@ -722,11 +748,13 @@ local function assumes()
 	for _, o in ipairs(LoadModule("Modules/ConfigOptions")) do if o.var and o.type == "check" and o.label and o.var:match("^condition") and build.configTab.input[o.var] == true then out[#out + 1] = clean(o.label) end end
 	return out
 end
-local shared = { pick = pick, clean = clean, plain = plain, iconName = iconName, waits = waits, split = split, assumes = assumes, mainSkill = function() return skillName(build.skillsTab.socketGroupList[build.mainSocketGroup] or { gemList = {} }) end }
+local shared = { tick = tick, alive = function() signal() end, pick = pick, clean = clean, plain = plain, iconName = iconName, waits = waits, split = split, assumes = assumes, mainSkill = function() return skillName(build.skillsTab.socketGroupList[build.mainSocketGroup] or { gemList = {} }) end }
 for _, f in ipairs({ "gear", "respec", "guide" }) do assert(loadfile(here .. "/" .. f .. ".lua"))()(cmds, shared) end
 
 for line in io.stdin:lines() do
 	local req = json.decode(line)
+	now, last = { id = req.id }, 0
 	local ok, res = pcall(function() return assert(cmds[req.cmd], "unknown command")(req) end)
+	now = {}
 	emit({ id = req.id, ok = ok, result = ok and res or nil, error = not ok and clean(res) or nil })
 end

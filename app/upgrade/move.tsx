@@ -7,6 +7,7 @@ import { Pic } from "@/components/icon";
 import { NodeCard } from "@/components/pics";
 import { change, loses, refundGold, type Goal, type MovedNode, type RespecAnswer } from "@/lib/gear";
 import { pct, signed, whole } from "@/lib/format";
+import { newJob, Working } from "@/components/working";
 import { Assumes } from "./parts";
 
 const AIM: Record<Goal, string> = { both: "damage and defence", damage: "damage", defence: "defence" };
@@ -16,12 +17,13 @@ const Kept = ({ title, list }: { title: string; list: MovedNode[] }) => list.len
 
 /** Which points to move and where to. The search is started by hand, because it keeps the engine busy for several seconds. */
 export function Move({ build, goal, name }: { build: number; goal: Goal; name: string }) {
-  const [points, setPoints] = useState(5), [busy, setBusy] = useState(false), [error, setError] = useState(""), [got, setGot] = useState<{ points: number; goal: Goal; r: RespecAnswer } | null>(null);
-  const find = async () => { setBusy(true); setError(""); const want = { points, goal }; try { setGot({ ...want, r: await call<RespecAnswer>("/api/engine", "POST", { build, cmd: "respec", ...want }) }); } catch (e) { setError(message(e)); } setBusy(false); };
+  const [points, setPoints] = useState(5), [busy, setBusy] = useState(""), [error, setError] = useState(""), [got, setGot] = useState<{ points: number; goal: Goal; r: RespecAnswer } | null>(null);
+  const find = async () => { const job = newJob(); setBusy(job); setError(""); const want = { points, goal }; try { setGot({ ...want, r: await call<RespecAnswer>("/api/engine", "POST", { build, cmd: "respec", ...want }, job) }); } catch (e) { setError(message(e)); } setBusy(""); };
   const stale = got && (got.points !== points || got.goal !== goal);
-  return <div className="stack"><div className="row"><label className="row">Move up to <select value={points} onChange={(e) => setPoints(+e.target.value)}>{[3, 5, 10, 15].map((n) => <option key={n}>{n}</option>)}</select> points for {AIM[goal]}</label><button type="button" className="btn main" disabled={busy} onClick={find}>{busy ? "Searching…" : "Find the best move"}</button></div>
+  return <div className="stack"><div className="row"><label className="row">Move up to <select value={points} onChange={(e) => setPoints(+e.target.value)}>{[3, 5, 10, 15].map((n) => <option key={n}>{n}</option>)}</select> points for {AIM[goal]}</label><button type="button" className="btn main" disabled={!!busy} onClick={find}>{busy ? "Searching…" : "Find the best move"}</button></div>
     <p className="small soft">{goal === "both" ? "The plan never lowers damage or defence." : `The plan may cost up to 2% ${goal === "damage" ? "defence" : "damage"}.`} It never lowers a resistance or movement speed, and never leaves you short of an attribute, Spirit or mana.</p>
-    <div aria-live="polite" className="stack">{busy && <p className="soft">Trying ways to move {points} points. About 15 seconds, longer if someone else is using the engine.</p>}{error && <p className="notice error" role="alert">{error}</p>}
+    {busy && <Working job={busy}>Trying ways to move {points} points. It stops when nothing better turns up, or when the bar is full, after about 15 seconds of searching.</Working>}
+    <div aria-live="polite" className="stack">{error && <p className="notice error" role="alert">{error}</p>}
       {got && !busy && <>{stale && <p className="small warn">This result is for {got.points} points and {AIM[got.goal]}.</p>}<Result {...got} name={name} /></>}</div></div>;
 }
 
@@ -33,7 +35,7 @@ function Result({ r, points, goal, name }: { r: RespecAnswer; points: number; go
   const unseen = [...new Set(r.refund.flatMap((x) => x.stats).filter((s) => /\bon kill|recoup|leech|\bper enemy killed/i.test(s)))];
   const text = (l: MovedNode[]) => l.map((x, i) => `${i + 1}. ${x.name}${x.near ? `, near ${x.near}` : ""}`).join("\n");
   return <><h2>Moving {n} point{n > 1 && "s"}: damage {shown(c.dmg)}, defence {shown(c.ehp)}, for about {whole(gold)} gold</h2>
-    <p className="small soft">Measured for {r.skill} only. The gain needs every step, so have all the gold before you start. The gold is an estimate from your level. {r.complete ? "This is the best we found; a better one may exist." : "The search ran out of time, so a better one may exist."}</p><Assumes list={r.assumes} />{r.sets && <p className="small soft">You use a second weapon set. Its own damage and defence were checked too, but not other skills you use with it.</p>}
+    <p className="small soft">Measured for {r.skill} only. The gain needs every step, so have all the gold before you start. The gold is an estimate from your level. {r.complete ? "This is the best we found; a better one may exist." : "The search ran out of time, so a better one may exist."} {whole(r.tested)} ways tried.</p><Assumes list={r.assumes} />{r.sets && <p className="small soft">You use a second weapon set. Its own damage and defence were checked too, but not other skills you use with it.</p>}
     <div className="split even moves"><section><h2>1. Refund these, in this order</h2><p className="small soft">At the Hooded One.</p><ol>{r.refund.map((x) => <Step key={x.id} n={x} />)}</ol></section><section><h2>2. Then take these, in this order</h2><p className="small soft">Search your passive tree for the names. Small ones share names, so go by the notable they are near.</p><ol>{r.take.map((x) => <Step key={x.id} n={x} />)}</ol></section></div>
     {r.take.length < n && <p className="small soft">This leaves {n - r.take.length} point{n - r.take.length > 1 && "s"} for you to spend.</p>}
     {(worse.length > 0 || lost.length > 0) && <><h3>What gets lower</h3><ul className="diffs">{worse.map((o) => <Line key={o.l} o={o} />)}</ul></>}{unseen.length > 0 && <p className="small warn">You also give up, and no number here shows it: {unseen.join("; ")}.</p>}{better.length > 0 && <details><summary>{better.length} other number{better.length > 1 && "s"} go{better.length === 1 && "es"} up</summary><ul className="diffs">{better.map((o) => <Line key={o.l} o={o} />)}</ul></details>}

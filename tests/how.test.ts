@@ -15,7 +15,7 @@ function ask(build: string, ...reqs: Any[]): Promise<Any[]> {
   return new Promise((done, fail) => {
     const p = spawn("luajit", [path.join(ENGINE, "worker.lua")], { cwd: path.join(ENGINE, "pob/src"), env: { ...process.env, ENGINE_DIR: ENGINE, LUA_PATH: "../runtime/lua/?.lua;../runtime/lua/?/init.lua;;" }, stdio: ["pipe", "pipe", "ignore"] }), out: Any[] = [];
     [{ cmd: "load", xml: readFileSync(path.join(ROOT, `tests/builds/${build}.xml`), "utf8") }, ...reqs].forEach((r, id) => p.stdin.write(`${JSON.stringify({ id, ...r })}\n`));
-    createInterface({ input: p.stdout }).on("line", (l) => { let m: Any; try { m = JSON.parse(l); } catch { return; } if (m.error) { p.kill(); return fail(new Error(m.error)); } if (m.id > 0) out.push(m.result); if (m.id === reqs.length) { p.kill(); done(out); } });
+    createInterface({ input: p.stdout }).on("line", (l) => { let m: Any; try { m = JSON.parse(l); } catch { return; } if (m.progress) return; if (m.error) { p.kill(); return fail(new Error(m.error)); } if (m.id > 0) out.push(m.result); if (m.id === reqs.length) { p.kill(); done(out); } });
     p.on("error", fail);
   });
 }

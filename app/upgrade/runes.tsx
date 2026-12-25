@@ -14,8 +14,8 @@ const fate = (o: RuneRow) => (o.replaces === "None" ? "Uses an empty socket, so 
 
 /** Every rune that fits, tried in the socket on this character, before the old one is destroyed for real. */
 export function Runes({ build, goal, items, name }: { build: number; goal: Goal; items: Item[]; name: string }) {
-  const { data, error } = useEngine<RunesView>(build, { cmd: "runes" }), [picked, setPicked] = useState("");
-  if (!data) return <State error={error}>Trying every rune that fits in your sockets. This takes a few seconds.</State>;
+  const { data, wait } = useEngine<RunesView>(build, { cmd: "runes" }), [picked, setPicked] = useState("");
+  if (!data) return <State {...wait}>Trying every rune that fits in your sockets.</State>;
   if (!data.slots.length) return <p className="soft">Nothing you wear has a socket.</p>;
   // A gain under 1% is not worth destroying a rune for.
   const ranked = (slot: string) => bestRunes(data.slots.find((s) => s.slot === slot)?.options ?? [], goal).filter((o) => score(o, goal) >= (o.replaces === "None" ? .05 : 1));

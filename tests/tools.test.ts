@@ -8,17 +8,19 @@ import { test } from "node:test";
 import { deflateRawSync, gunzipSync } from "node:zlib";
 import { bestRunes, costOf, whenOf, gearView, loses, refundGold, runesView, tierOf, type GearAnswer, type Rollable } from "../lib/gear.ts";
 import { checkWish, compareGuide, ids, readAdvice, readGuide, suggestStage, vocabulary, type Found } from "../lib/guide.ts";
+import { beat, join, leave, LIMITS, progress, track } from "../lib/progress.ts";
 import { tradeQuery, tradeView } from "../lib/trade.ts";
 import type { Stats, Summary } from "../lib/types.ts";
 
 const ROOT = path.join(import.meta.dirname, ".."), ENGINE = path.join(ROOT, "engine"), ready = existsSync(path.join(ENGINE, "pob/src"));
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** Like the app: a failed request is an answer too, and the engine goes on. */
+const seen: Any[] = [];
 function ask(xml: string, ...reqs: Any[]): Promise<Any[]> {
   return new Promise((done, fail) => {
     const p = spawn("luajit", [path.join(ENGINE, "worker.lua")], { cwd: path.join(ENGINE, "pob/src"), env: { ...process.env, ENGINE_DIR: ENGINE, LUA_PATH: "../runtime/lua/?.lua;../runtime/lua/?/init.lua;;" }, stdio: ["pipe", "pipe", "ignore"] }), out: Any[] = [];
     [{ cmd: "load", xml }, ...reqs].forEach((r, id) => p.stdin.write(`${JSON.stringify({ id, ...r })}\n`));
-    createInterface({ input: p.stdout }).on("line", (l) => { let m: Any; try { m = JSON.parse(l); } catch { return; } out.push(m.error ? { error: m.error } : m.result); if (m.id === reqs.length) { p.kill(); done(out); } });
+    createInterface({ input: p.stdout }).on("line", (l) => { let m: Any; try { m = JSON.parse(l); } catch { return; } if (m.progress) { seen.push(m); return; } out.push(m.error ? { error: m.error } : m.result); if (m.id === reqs.length) { p.kill(); done(out); } });
     p.on("error", fail);
   });
 }
@@ -56,6 +58,30 @@ test("gear, runes, trade and respec leave the build as it was, also after an err
   assert.ok(move.after.Damage >= move.before.Damage * .9999 && move.after.TotalEHP >= move.before.TotalEHP * .9999);
   const locked = new Set(Object.values(move.kept).flatMap((l) => (Array.isArray(l) ? l : [])).map((n: Any) => n.id));
   for (const n of move.refund) { assert.ok(!locked.has(n.id)); assert.notEqual(n.type, "Keystone"); }
+});
+test("the engine says how far it is, and never goes back", { skip: !ready }, async () => {
+  seen.length = 0;
+  await ask(socketed, { cmd: "gear", goal: "both" }, { cmd: "runes" }, { cmd: "respec", goal: "both", points: 3 });
+  for (const id of [1, 2, 3]) {
+    const l = seen.filter((m) => m.id === id).map((m) => m.progress).filter((x) => x.of);
+    assert.ok(l.length >= 3, `request ${id} reports`);
+    l.forEach((x, i) => assert.ok(x.done <= x.of + 1e-9 && (!i || x.done >= l[i - 1].done - 1e-9), `request ${id} moves on`));
+  }
+});
+test("a page can tell waiting, working and stuck apart, and only for its own request", async () => {
+  await track("job-aaaaaaaa", "jay", async () => {
+    assert.equal(progress("job-aaaaaaaa", "jay").state, "none");
+    const other = join(false), mine = join(false);
+    assert.deepEqual(progress("job-aaaaaaaa", "jay"), { state: "waiting", ahead: 1 });
+    leave(other); assert.equal(progress("job-aaaaaaaa", "jay").ahead, 0);
+    beat(mine, { state: "running", step: "Helmet", done: 2, of: 8 });
+    const now = mine.beat, p = progress("job-aaaaaaaa", "jay", now + 1000);
+    assert.deepEqual([p.state, p.step, p.done, p.of, p.stuck], ["running", "Helmet", 2, 8, false]);
+    assert.equal(progress("job-aaaaaaaa", "jay", now + LIMITS.tell + 1).stuck, true);
+    assert.equal(progress("job-aaaaaaaa", "friend").state, "none");
+    leave(mine); assert.equal(progress("job-aaaaaaaa", "jay").state, "none");
+  });
+  assert.equal(progress("job-aaaaaaaa", "jay").state, "none");
 });
 test("a build without damage gets a reason instead of advice", { skip: !ready }, async () => {
   const bare = demo.replace(/<Skill [\s\S]*?<\/Skill>/g, ""), [, gear, trade, both] = await ask(bare, { cmd: "gear", goal: "damage" }, { cmd: "trade", slot: "Helmet", goal: "damage" }, { cmd: "gear", goal: "both" });
