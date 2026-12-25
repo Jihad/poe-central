@@ -1,16 +1,23 @@
 "use client";
 import { useState } from "react";
-export function Icon({ src, name }: { src?: string; name: string }) {
-  const [bad, setBad] = useState(false);
-  // eslint-disable-next-line @next/next/no-img-element
-  return src && !bad ? <img src={`/api/icon?u=${encodeURIComponent(src)}`} alt="" loading="lazy" width={38} height={38} onError={() => setBad(true)} /> : <span className="noicon" aria-hidden>{name[0]}</span>;
+/** `src` can hold several addresses with spaces between them. Each is tried in turn, and the first letter is the last resort. */
+function useSource(src?: string) {
+  const [miss, setMiss] = useState({ src, n: 0 }), n = miss.src === src ? miss.n : 0;
+  return { at: src?.split(" ")[n], next: () => setMiss({ src, n: n + 1 }) };
 }
-/** A game picture from our own icon route. Size 0 fills its frame. Falls back to the first letter. */
+const checked = (next: () => void) => (el: HTMLImageElement | null) => { if (el?.complete && el.naturalWidth === 0 && el.currentSrc) next(); };
+/** A price picture: our own copy, or poe.ninja's when the server could not get one. */
+export function Icon({ src, name }: { src?: string; name: string }) {
+  const { at, next } = useSource(src && `/api/icon?u=${encodeURIComponent(src)} ${encodeURI(src)}`);
+  // eslint-disable-next-line @next/next/no-img-element
+  return at ? <img key={at} src={at} alt="" loading="lazy" referrerPolicy="no-referrer" width={38} height={38} ref={checked(next)} onError={next} /> : <span className="noicon" aria-hidden>{name[0]}</span>;
+}
+/** A game picture. Size 0 fills its frame. */
 export function Pic({ src, name, size }: { src?: string; name: string; size: number }) {
-  const [bad, setBad] = useState(false);
+  const { at, next } = useSource(src);
   const box = size ? { width: size, height: size } : { width: "100%", height: "100%" };
   // eslint-disable-next-line @next/next/no-img-element
-  return src && !bad ? <img src={src} alt="" style={box} loading="lazy" ref={(el) => { if (el?.complete && el.naturalWidth === 0 && el.currentSrc) setBad(true); }} onError={() => setBad(true)} /> : <span className="nopic" style={box} aria-hidden>{name[0]}</span>;
+  return at ? <img key={at} src={at} alt="" style={box} loading="lazy" referrerPolicy="no-referrer" ref={checked(next)} onError={next} /> : <span className="nopic" style={box} aria-hidden>{name[0]}</span>;
 }
 export function Spark({ data, label }: { data: number[]; label: string }) {
   if (data.length < 2) return null;

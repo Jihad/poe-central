@@ -7,6 +7,9 @@ node_modules
 engine/pob
 data/*
 !data/demo.xml
+!data/library.json
+!data/icons.json
+!data/NOTICE.md
 tests
 Dockerfile
 docker-compose.yml

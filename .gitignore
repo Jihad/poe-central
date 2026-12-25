@@ -5,8 +5,11 @@ next-env.d.ts
 .DS_Store
 .env*
 
-# Path of Building and everything taken from the game, the wiki or poe.ninja is fetched by `npm run setup`, never committed.
+# Path of Building and the pictures and data taken from it are fetched by `npm run setup`, never committed.
 engine/pob
-# Accounts, builds and pictures. Only the made-up sample build belongs in the repository.
+# Accounts, builds and pictures stay out. The made-up sample build and the facts from the wiki (see data/NOTICE.md) come with the app.
 data/*
 !data/demo.xml
+!data/library.json
+!data/icons.json
+!data/NOTICE.md

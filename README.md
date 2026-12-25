@@ -22,7 +22,7 @@ Accounts, builds and plans live in the `saved` volume and survive every deploy. 
 
 Then open http://localhost:3737. After changing code, run `npm run build` first. `npm run dev` rebuilds as you edit.
 
-First time on a new machine, in this order: `brew install luajit zstd imagemagick`, `npm install`, `npm run setup`, `npm run build`. The update button at the bottom of the Currency atlas then fetches the item facts and pictures. Needs Node 22.13 or newer.
+First time on a new machine, in this order: `brew install luajit zstd imagemagick`, `npm install`, `npm run setup`, `npm run build`. Needs Node 22.13 or newer.
 
 ## Accounts and builds
 
@@ -40,7 +40,7 @@ Everyone makes an account with a username and password (Better Auth, stored in `
 | Calculations, gems, ascendancies, uniques, glossary | `npm run setup` after a new Path of Building release, then restart. Online: `POB_VERSION` |
 | Item and gem picture names | Together with the currency facts, or `node --experimental-strip-types scripts/refresh-icons.ts` |
 | Passive pictures | `npm run setup` |
-| Currency facts | The update button at the bottom of the Currency atlas, or `node --experimental-strip-types scripts/refresh-library.ts` |
+| Currency facts | The update button at the bottom of the Currency atlas, or `node --experimental-strip-types scripts/refresh-library.ts`. `data/library.json` and `data/icons.json` are in git, so committing them updates the online site too, which matters when the wiki refuses the server |
 
 Balance hotfixes reach the calculations only once Path of Building ships them.
 
@@ -50,7 +50,7 @@ Balance hotfixes reach the calculations only once Path of Building ships them.
 - "How it works" has two halves. `cmds.without` and `cmds.mana` in `engine/worker.lua` measure by taking one thing away (or adding one) and recalculating. `lib/how.ts` sorts the game's own sentences about Glory, Darkness, Rage, Combo and charges into gives, keeps, spends and works against. `lib/howview.ts` puts both together for the page.
 - After an engine update run `npm test`: it checks "How it works" on the six made-up builds in `tests/builds`, and changed game wording shows up there first.
 - `lib/checks.ts` holds the "fix next" rules, `lib/classify.ts` the currency grouping. `npm test` covers the rules.
-- `data/central.db` holds accounts, builds and plans (online: `/saved/central.db`). Back up this file. It is not in git, and neither is anything taken from the game, the wiki or poe.ninja: `npm run setup` or the container build fetches that.
+- `data/central.db` holds accounts, builds and plans (online: `/saved/central.db`). Back up this file. It is not in git, and neither are game pictures: `npm run setup` or the container build unpacks the passive ones, and the visitor's browser loads item and gem pictures from the wiki.
 
 ## Sources
 

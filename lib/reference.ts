@@ -11,18 +11,22 @@ export type Ref = {
   keywords: { id: string; name: string; description: string }[]; uniques: { kind: string; raw: string }[]; bases: { name: string; type: string; subType?: string; level?: number; hidden?: boolean; implicit?: string }[];
 };
 const cache = new Map<string, { at: number; value: unknown }>();
-export function load<T>(file: string, dir = SAVED): T {
+export function load<T>(file: string, dir = DATA): T {
   const p = path.join(/*turbopackIgnore: true*/ dir, file);
-  const at = statSync(p).mtimeMs, hit = cache.get(file);
+  const at = statSync(p).mtimeMs, hit = cache.get(p);
   if (hit?.at === at) return hit.value as T;
   const value = JSON.parse(readFileSync(p, "utf8")) as T;
-  cache.set(file, { at, value });
+  cache.set(p, { at, value });
   return value;
 }
-export const reference = () => load<Ref>("ref.json", DATA);
+export const reference = () => load<Ref>("ref.json");
 type Library = { fetchedAt: string; items: LibraryItem[] };
-/** Empty until the wiki has been read for the first time. */
-export const library = (): Library => { try { return load<Library>("library.json"); } catch { return { fetchedAt: "", items: [] }; } };
+/** Facts from the wiki come with the app. An update made from the Currency atlas is kept next to the accounts and counts for as long as it is the newer one. */
+export function newest<T extends { fetchedAt: string }>(file: string): T {
+  const shipped = load<T>(file);
+  try { const own = load<T>(file, SAVED); return own.fetchedAt > shipped.fetchedAt ? own : shipped; } catch { return shipped; }
+}
+export const library = () => newest<Library>("library.json");
 export async function refreshLibrary() {
   const items = await fetchLibrary();
   writeFileSync(path.join(/*turbopackIgnore: true*/ SAVED, "library.json"), JSON.stringify({ fetchedAt: new Date().toISOString(), items }));

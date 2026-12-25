@@ -36,4 +36,4 @@ RUN chown -R node:node .next
 USER node
 VOLUME /saved
 EXPOSE 3737
-CMD ["sh", "scripts/start-online.sh"]
+CMD ["node_modules/.bin/next", "start", "-H", "0.0.0.0", "-p", "3737"]

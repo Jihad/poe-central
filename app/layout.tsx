@@ -15,6 +15,6 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const folded = (await cookies()).get("sidebar")?.value === "folded";
   const e = engineStatus();
   return <html lang="en"><body>
-    <Shell folded={folded} user={(await me())?.name} status={[e.ready ? `Calculations: Path of Building ${e.version}` : "The calculation engine is not installed", library().fetchedAt ? `Item facts: PoE2 Wiki, read ${day(library().fetchedAt)}` : "Item facts: not downloaded yet", "Prices: poe.ninja"]}>{children}</Shell>
+    <Shell folded={folded} user={(await me())?.name} status={[e.ready ? `Calculations: Path of Building ${e.version}` : "The calculation engine is not installed", `Item facts: PoE2 Wiki, read ${day(library().fetchedAt)}`, "Prices: poe.ninja"]}>{children}</Shell>
   </body></html>;
 }

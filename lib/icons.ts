@@ -1,11 +1,16 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import type { Icons } from "./wiki";
-import { load, reference, type RefGem } from "./reference";
+import { newest, reference, type RefGem } from "./reference";
 import type { Gem, Item, Node, Summary } from "./types";
 
-// Pictures are named by the wiki and served through /api/icon, which keeps a copy on disk.
-const icons = (): Icons => { try { return load<Icons>("icons.json"); } catch { return { fetchedAt: "", items: {}, gems: {}, skills: {} }; } };
-const url = (file?: string) => (file ? `/api/icon?f=${encodeURIComponent(file)}` : undefined);
+const icons = () => newest<Icons>("icons.json");
+/** The visitor's browser loads these from the wiki itself, because the wiki does not answer every server. The wiki keeps a picture under the first letters of its name's MD5. */
+function url(file?: string): string | undefined {
+  if (!file) return undefined;
+  const u = file.replace(/ /g, "_"), n = u.charAt(0).toUpperCase() + u.slice(1), h = createHash("md5").update(n).digest("hex");
+  return `https://www.poe2wiki.net/images/${h[0]}/${h.slice(0, 2)}/${encodeURIComponent(n)}`;
+}
 
 export function itemIcon(name?: string, base?: string, rarity?: string): string | undefined {
   const i = icons().items, plain = base?.replace(/^(Runeforged|Runemastered) /, "");
@@ -15,7 +20,7 @@ export function itemIcon(name?: string, base?: string, rarity?: string): string 
 export function gemIcon(name: string, support: boolean): string | undefined {
   const i = icons(), kin = name.replace(/ [IV]+$/, "");
   const files = [support ? undefined : i.skills[name], i.gems[name], ...(support ? [kin, `${kin} I`, `${kin} II`, `${kin} III`].map((n) => i.gems[n]) : [])].filter((f): f is string => !!f);
-  return files.length ? `/api/icon?${[...new Set(files)].slice(0, 3).map((f) => `f=${encodeURIComponent(f)}`).join("&")}` : undefined;
+  return [...new Set(files)].slice(0, 3).map(url).join(" ") || undefined;
 }
 /** Passive pictures ship with the engine; scripts/tree-icons.mjs unpacks them. */
 export const nodeIcon = (icon?: string) => (icon ? `/api/icon?n=${encodeURIComponent(icon.toLowerCase())}` : undefined);
