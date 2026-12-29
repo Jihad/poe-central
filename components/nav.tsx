@@ -32,7 +32,7 @@ function locate(path: string) {
 }
 
 /** Sections across the top, the current section's pages on the left. */
-export function Shell({ folded, user, status, children }: { folded: boolean; user?: string; status: string[]; children: React.ReactNode }) {
+export function Shell({ folded, user, status, picker, children }: { folded: boolean; user?: string; picker?: React.ReactNode; status: string[]; children: React.ReactNode }) {
   const here = locate(usePathname()), section = here?.section ?? SECTIONS[0], [small, setSmall] = useState(folded);
   const fold = () => { setSmall(!small); document.cookie = `sidebar=${small ? "open" : "folded"}; path=/; max-age=31536000; samesite=lax`; };
   if (!user) return <><header className="bar"><span className="brand">PoE Central</span></header><main id="main">{children}</main></>;
@@ -44,5 +44,5 @@ export function Shell({ folded, user, status, children }: { folded: boolean; use
     <div className={`shell ${small ? "folded" : ""}`}>
       <aside className="rail"><nav aria-label={section.name}>{section.pages.map((p) => <Link key={p.href} href={p.href} aria-current={p === here?.page ? "page" : undefined}><Draw d={p.icon} /><span>{p.label}</span></Link>)}</nav>
         <button type="button" className="fold" aria-expanded={!small} onClick={fold}><Draw d={small ? "M4 5h16v14H4zM9 5v14M13 9l3 3-3 3" : "M4 5h16v14H4zM9 5v14M16 9l-3 3 3 3"} /><span>{small ? "Expand" : "Collapse"}<span className="sr"> sidebar</span></span></button></aside>
-      <main id="main" tabIndex={-1}>{children}</main></div></>;
+      <div className="page">{picker}<main id="main" tabIndex={-1}>{children}</main></div></div></>;
 }

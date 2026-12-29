@@ -5,7 +5,8 @@ import { DatabaseSync } from "node:sqlite";
 import { decodeBuild, loadBuild, type LoadOptions } from "./engine";
 import { suggestStage, type Guide } from "./guide";
 import { DATA, SAVED } from "./paths";
-import type { Build, Friend, PlanItem, Snapshot, SnapshotMeta, Summary } from "./types";
+import { versionLabel } from "./format";
+import type { Build, Choice, Friend, PlanItem, Snapshot, SnapshotMeta, Summary } from "./types";
 
 const g = globalThis as unknown as { __db?: DatabaseSync };
 export function db(): DatabaseSync {
@@ -26,6 +27,7 @@ function migrate(d: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS guides (build_id INTEGER PRIMARY KEY, name TEXT NOT NULL, data TEXT NOT NULL, stage INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS user_state (user_id TEXT PRIMARY KEY, build_id INTEGER);`);
   const has = (t: string, c: string) => (d.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).some((x) => x.name === c);
+  if (!has("user_state", "version_id")) d.exec("ALTER TABLE user_state ADD COLUMN version_id INTEGER");
   if (!has("plan", "user_id")) d.exec("ALTER TABLE plan ADD COLUMN user_id TEXT");
   if (!has("snapshots", "build_id")) d.exec(`BEGIN;
     ALTER TABLE snapshots ADD COLUMN build_id INTEGER;
@@ -33,9 +35,6 @@ function migrate(d: DatabaseSync) {
     UPDATE snapshots SET build_id = id WHERE demo = 0;
     COMMIT;`);
 }
-/** The first account runs the site. It may look at everyone's builds to help, but never change them. */
-export const host = () => db().prepare("SELECT id, name FROM user ORDER BY createdAt LIMIT 1").get() as { id: string; name: string } | undefined;
-const isHost = (user: string) => host()?.id === user;
 /** Whatever was saved before accounts existed belongs to the first account. */
 export function claim() {
   if (!unclaimed()) return;
@@ -63,35 +62,47 @@ function meta(r: Row): SnapshotMeta {
   return { id: r.id, build: r.build_id ?? 0, name: r.name, createdAt: r.created_at, demo: !!r.demo, level: s.level, class: s.class, ascendancy: s.ascendancy === "None" ? s.class : s.ascendancy, skill: s.skills.find((k) => k.index === s.mainGroup)?.name ?? "", damage: s.stats.Damage, ehp: s.stats.TotalEHP };
 }
 /** Everything one person has saved, their own characters first, each with its versions newest first. */
-export function listBuilds(user: string): Build[] {
-  const rows = (db().prepare(`SELECT ${COLUMNS} ${FROM} WHERE b.user_id = ? ORDER BY s.id DESC`).all(user) as unknown as Row[]).map(meta), active = activeBuild(user);
+export function listBuilds(user: string, viewer = user): Build[] {
+  const rows = (db().prepare(`SELECT ${COLUMNS} ${FROM} WHERE b.user_id = ? ORDER BY s.id DESC`).all(user) as unknown as Row[]).map(meta), active = activeBuild(viewer);
   return (db().prepare("SELECT * FROM builds WHERE user_id = ? ORDER BY kind = 'other', id DESC").all(user) as unknown as BuildRow[])
     .map((r) => ({ id: r.id, name: r.name, mine: r.kind !== "other", source: r.source, syncedAt: r.synced_at, active: r.id === active, versions: rows.filter((v) => v.build === r.id) }))
     .filter((r) => r.versions.length);
 }
-/** The build the My Build pages are about: the chosen one, or the newest of their own. */
+/** The build every page is about: the chosen one, whoever it belongs to, or the newest of their own. */
 function activeBuild(user: string): number | undefined {
-  return (db().prepare("SELECT b.id FROM builds b LEFT JOIN user_state u ON u.user_id = b.user_id AND u.build_id = b.id WHERE b.user_id = ? AND EXISTS (SELECT 1 FROM snapshots WHERE build_id = b.id) ORDER BY u.build_id IS NULL, b.kind = 'other', b.id DESC LIMIT 1").get(user) as { id: number } | undefined)?.id;
+  const chosen = db().prepare("SELECT build_id AS id FROM user_state WHERE user_id = ? AND build_id IN (SELECT build_id FROM snapshots)").get(user) as { id: number } | undefined;
+  return (chosen ?? (db().prepare("SELECT id FROM builds WHERE user_id = ? AND id IN (SELECT build_id FROM snapshots) ORDER BY kind = 'other', id DESC LIMIT 1").get(user) as { id: number } | undefined))?.id;
 }
-/** The newest version of the active build, or the sample when there is none. */
+/** The chosen version of the active build or else its newest, or the sample when there is no build. */
 export function currentId(user: string): number | null {
-  return (db().prepare("SELECT id FROM snapshots WHERE build_id = ? OR (demo = 1 AND ? = 0) ORDER BY id DESC LIMIT 1").get(activeBuild(user) ?? 0, activeBuild(user) ?? 0) as { id: number } | undefined)?.id ?? null;
+  const build = activeBuild(user);
+  return ((build ? db().prepare("SELECT id FROM snapshots WHERE build_id = ? ORDER BY id = (SELECT version_id FROM user_state WHERE user_id = ?) DESC, id DESC LIMIT 1").get(build, user)
+    : db().prepare("SELECT id FROM snapshots WHERE demo = 1 ORDER BY id DESC LIMIT 1").get()) as { id: number } | undefined)?.id ?? null;
 }
 export function getSnapshot(id: number, user: string): Snapshot | null {
   const r = db().prepare(`SELECT ${COLUMNS} ${FROM} WHERE s.id = ? AND (b.user_id = ? OR s.demo = 1)`).get(id, user) as unknown as Row | undefined;
   return r ? { id: r.id, build: r.build_id ?? 0, name: r.name, createdAt: r.created_at, demo: !!r.demo, summary: JSON.parse(r.summary) as Summary } : null;
 }
-/** For looking only: also a friend's build, if this is the person who runs the site. Anything that changes a build uses getSnapshot or owned. */
+/** For looking only: everyone here may open everyone's builds. Anything that changes a build uses getSnapshot or owned. */
 export function readSnapshot(id: number, user: string): Snapshot | null {
-  const mine = getSnapshot(id, user);
-  if (mine || !isHost(user)) return mine;
-  const r = db().prepare("SELECT b.user_id AS id, u.name FROM snapshots s JOIN builds b ON b.id = s.build_id JOIN user u ON u.id = b.user_id WHERE s.id = ?").get(id) as { id: string; name: string } | undefined, theirs = r && getSnapshot(id, r.id);
-  return theirs ? { ...theirs, owner: r.name } : null;
+  const r = db().prepare("SELECT b.user_id AS id, u.name FROM snapshots s JOIN builds b ON b.id = s.build_id JOIN user u ON u.id = b.user_id WHERE s.id = ?").get(id) as { id: string; name: string } | undefined;
+  if (!r || r.id === user) return getSnapshot(id, user);
+  const theirs = getSnapshot(id, r.id);
+  return theirs && { ...theirs, owner: r.name };
 }
-/** Everyone else's builds, for the person who runs the site. Nobody else gets any. */
-export function listFriends(user: string): Friend[] {
-  if (!isHost(user)) return [];
-  return (db().prepare("SELECT id, name FROM user WHERE id <> ? ORDER BY name COLLATE NOCASE").all(user) as { id: string; name: string }[]).map((u) => ({ name: u.name, builds: listBuilds(u.id) }));
+/** Everyone else's builds. */
+export const listFriends = (user: string): Friend[] =>
+  (db().prepare("SELECT id, name FROM user WHERE id <> ? ORDER BY name COLLATE NOCASE").all(user) as { id: string; name: string }[]).map((u) => ({ name: u.name, builds: listBuilds(u.id, user) }));
+/** Every build with every version, newest first: your own, then each friend's. */
+export function listChoices(user: string): Choice[] {
+  const rows = db().prepare(`SELECT b.id, b.name, b.kind, b.user_id AS who, u.name AS owner, s.id AS version, s.created_at AS at, json_extract(s.summary, '$.level') AS level
+    FROM builds b JOIN user u ON u.id = b.user_id JOIN snapshots s ON s.build_id = b.id ORDER BY b.user_id <> ?, u.name COLLATE NOCASE, b.kind = 'other', b.id DESC, s.id DESC`).all(user) as unknown as { id: number; name: string; kind: string; who: string; owner: string; version: number; at: string; level: number }[], out = new Map<number, Choice>();
+  for (const r of rows) {
+    const own = r.who === user, others = r.kind === "other";
+    if (!out.has(r.id)) out.set(r.id, { id: r.id, name: r.name, owner: own ? undefined : r.owner, group: own ? (others ? "Other people's" : "Mine") : others ? `${r.owner}, other people's` : r.owner, versions: [] });
+    out.get(r.id)!.versions.push({ id: r.version, label: versionLabel(r.level, r.at) });
+  }
+  return [...out.values()];
 }
 /** Not checked against the user: callers first open the build with readSnapshot or getSnapshot. */
 export function getXml(id: number): string | null {
@@ -108,7 +119,7 @@ const insert = (build: number | null, name: string, demo: boolean, xml: string, 
 
 /** A new character. It is measured against the same enemy as the active build, so the two can be compared. */
 export async function addBuild(user: string, code: string, o: { name: string; mine: boolean; source: string }): Promise<{ id: number; build: number }> {
-  const like = getSnapshot(currentId(user) ?? 0, user), { xml, ...summary } = await loadBuild(decodeBuild(code), like && !like.demo ? { enemy: like.summary.enemy } : {});
+  const like = readSnapshot(currentId(user) ?? 0, user), { xml, ...summary } = await loadBuild(decodeBuild(code), like && !like.demo ? { enemy: like.summary.enemy } : {});
   const name = o.name.trim().slice(0, 80) || `${summary.ascendancy === "None" ? summary.class : summary.ascendancy}, level ${summary.level}`;
   const build = Number(db().prepare("INSERT INTO builds (user_id, name, kind, source, created_at, synced_at) VALUES (?, ?, ?, ?, ?, ?)").run(user, name, o.mine ? "mine" : "other", o.source, now(), now()).lastInsertRowid);
   return { id: insert(build, name, false, xml, summary), build };
@@ -131,9 +142,12 @@ export function changeBuild(user: string, build: number, o: { name?: string; min
   const b = owned(user, build);
   db().prepare("UPDATE builds SET name = ?, kind = ? WHERE id = ?").run(o.name?.trim().slice(0, 80) || b.name, o.mine === undefined ? b.kind : o.mine ? "mine" : "other", build);
 }
-export function useBuild(user: string, build: number) {
-  owned(user, build);
-  db().prepare("INSERT INTO user_state VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET build_id = excluded.build_id").run(user, build);
+/** Any build here can be opened. Choosing the newest version means following the build, so a later sync shows at once. */
+export function useBuild(user: string, build: number, version?: number) {
+  const newest = (db().prepare("SELECT max(id) AS id FROM snapshots WHERE build_id = ?").get(build) as { id: number | null }).id;
+  if (!newest) throw new Error("That build no longer exists");
+  if (version && !db().prepare("SELECT 1 FROM snapshots WHERE id = ? AND build_id = ?").get(version, build)) throw new Error("That version no longer exists");
+  db().prepare("INSERT INTO user_state (user_id, build_id, version_id) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET build_id = excluded.build_id, version_id = excluded.version_id").run(user, build, version && version !== newest ? version : null);
 }
 export function deleteBuild(user: string, build: number) {
   owned(user, build);
@@ -168,9 +182,8 @@ export function ensureDemo(): Promise<void> {
   })().catch((e) => { gd.__demo = undefined; throw e; }));
 }
 
-/** The guide a build follows. It can be seen by whoever may see the build. */
-export function getGuide(user: string, build: number): { guide: Guide; stage: number; addedAt: string } | null {
-  if (!isHost(user)) owned(user, build);
+/** The guide a build follows. Like the build, everyone here can look at it. */
+export function getGuide(build: number): { guide: Guide; stage: number; addedAt: string } | null {
   const r = db().prepare("SELECT data, stage, created_at FROM guides WHERE build_id = ?").get(build) as { data: string; stage: number; created_at: string } | undefined;
   if (!r) return null;
   const guide = JSON.parse(r.data) as Guide;

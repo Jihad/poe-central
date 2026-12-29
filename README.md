@@ -26,7 +26,7 @@ First time on a new machine, in this order: `brew install luajit zstd imagemagic
 
 ## Accounts and builds
 
-Everyone makes an account with a username and password (Better Auth, stored in `data/central.db`). The first account takes over whatever was saved before accounts existed. Builds and plans are private to their account, except that the first account can look at (not change) the builds and guides of everyone else (`readSnapshot` and `listFriends` in `lib/db.ts`).
+Everyone makes an account with a username and password (Better Auth, stored in `data/central.db`). The first account takes over whatever was saved before accounts existed. Everyone can look at everyone's builds and guides (`readSnapshot`), but only change their own (`getSnapshot`, `owned` in `lib/db.ts`). Plans are private. The build and version chosen in the list above every page (`components/picker.tsx`) are remembered per account.
 
 - A build is one character with its versions. Sync on the Builds page adds a version when something changed. Path of Exile's own character sync is closed to new apps (checked 25 Dec 2026), so a sync is a fresh code from poe.ninja.
 - Forgotten password: `node --experimental-strip-types scripts/reset-password.ts <username>`, online from the Terminal tab of the `app` service in Coolify.

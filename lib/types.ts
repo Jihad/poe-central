@@ -15,6 +15,8 @@ export type SnapshotMeta = { id: number; build: number; name: string; createdAt:
 export type Build = { id: number; name: string; mine: boolean; source: string; syncedAt: string; active: boolean; versions: SnapshotMeta[] };
 /** Another account with what it saved. */
 export type Friend = { name: string; builds: Build[] };
+/** One build in the list above every page, whoever it belongs to. */
+export type Choice = { id: number; name: string; /** The friend it belongs to, when it is not your own. */ owner?: string; group: string; versions: { id: number; label: string }[] };
 export type PlanItem = { id: number; title: string; note: string; done: boolean; createdAt: string };
 export type Price = { name: string; category: string; image: string; divine: number; exalted: number; volume: number; change: number; spark: number[]; url: string };
 export type Market = { league: string; leagues: string[]; fetchedAt: string; perDivine: { exalted: number; chaos: number }; prices: Price[]; failed: string[] };

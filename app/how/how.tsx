@@ -46,7 +46,7 @@ function Groups({ groups, name, to, self }: { groups: Group[]; name: string; sel
 export function How({ build, of, enemy }: { build: number; of: string; enemy: string }) {
   const { data: d, last, error, job } = useHow<TextPart>(build, of, "text"), strip = d ?? last;
   const numbers = !d || d.subject.kind !== "loop", { data: n, error: lost, job: job2 } = useHow<NumberPart>(build, d?.subject.key ?? of, "numbers", !d || !numbers);
-  const to = (key?: string) => (key && strip && [...strip.skills, ...strip.resources].some((x) => x.key === key) ? `/how?b=${build}&of=${key}` : undefined), at = d?.subject.key ?? of;
+  const to = (key?: string) => (key && strip && [...strip.skills, ...strip.resources].some((x) => x.key === key) ? `/how?of=${key}` : undefined), at = d?.subject.key ?? of;
   if (error) return <p className="notice error" role="alert">{error}</p>;
   if (!strip) return <Working job={job}>Reading your build…</Working>;
   return <div className="stack how">
@@ -55,7 +55,7 @@ export function How({ build, of, enemy }: { build: number; of: string; enemy: st
     {!d ? <Working job={job}>Reading what the game says…</Working> : <>
       {d.subject.missing && <p className="notice">That skill is not in this build, so here is your main skill.</p>}
       <header className="subject">{d.subject.icon && <Pic src={d.subject.icon} name={d.subject.name} size={52} />}<div><h2>{d.subject.name}</h2>{d.subject.desc && <p className="soft">{d.subject.desc}</p>}{d.subject.rule && <p className="soft pre">{d.subject.rule.split("\n\n")[0]}</p>}
-        {!!d.subject.user?.length && <p className="with small">Used by {d.subject.user.map((u) => <Link key={u.key} className="with" href={to(u.key) ?? `/how?b=${build}`} scroll={false}><Pic src={u.icon} name={u.name} size={24} />{u.name}</Link>)}</p>}</div></header>
+        {!!d.subject.user?.length && <p className="with small">Used by {d.subject.user.map((u) => <Link key={u.key} className="with" href={to(u.key) ?? "/how"} scroll={false}><Pic src={u.icon} name={u.name} size={24} />{u.name}</Link>)}</p>}</div></header>
       {d.steps.length > 0 && <Steps steps={d.steps} to={to} />}
       {d.loops.map((l) => <section key={l.key} className="stack tight"><div className="section-h"><h2>{l.name}</h2>{l.rule && d.subject.key !== l.key && <Hover className="term small soft" card={<p className="pre">{l.rule}</p>}>What is {l.name}?</Hover>}</div>
         {l.method.map((m) => <p key={m} className="says">{m}</p>)}{l.caution && <p className="warn small">{l.caution}</p>}<Groups groups={l.groups} name={l.name} to={to} self={d.subject.kind === "skill" && d.loops[0] === l ? d.subject.name : undefined} /></section>)}
@@ -82,7 +82,7 @@ function Damage({ job, n, error, name, foe, build, main, to }: { job: string; n?
       <div className="stack tight">{n.sometimes.length > 0 && <div><h3>Only in some situations</h3><p className="soft small">Not in the number above. Each shows what it is worth while the answer is yes.</p><Lines rows={n.sometimes} max={max} unit="%" to={to} /></div>}
         {n.drags.length > 0 && <div><h3>Holds the damage back</h3><p className="soft small">Damage you would gain without it. It may be there for another reason.</p><Lines rows={n.drags} max={max} unit="%" sign="+" to={to} /></div>}
         {n.unread.length > 0 && <details><summary>{n.unread.length} things the calculator cannot fully read</summary><Lines rows={n.unread.map((v) => ({ ...v, value: undefined }))} first={99} to={to} /></details>}
-        {main && <p className="small">For what could add more damage, see <Link href={`/upgrade?b=${build}`}>Upgrades</Link>.</p>}</div></div></section>;
+        {main && <p className="small">For what could add more damage, see <Link href="/upgrade">Upgrades</Link>.</p>}</div></div></section>;
 }
 
 function Measured({ job, n, error, name, to, foe }: { job: string; n?: NumberPart; error?: string; name: string; to: (k?: string) => string | undefined; foe: string }) {

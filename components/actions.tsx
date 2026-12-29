@@ -18,16 +18,8 @@ export function Act({ url, method = "POST", data, children, done, className = "b
 }
 export const AddToPlan = ({ title, note = "" }: { title: string; note?: string }) => <Act url="/api/plan" data={{ title, note }} done="In plan" className="btn mini"><span aria-hidden>+</span> Plan</Act>;
 
-type Option = { id: number; label: string; mine: boolean; /** The friend it belongs to. */ group?: string };
-const groupOf = (o: Option) => (o.group ? `${o.group}'s account` : o.mine ? "Mine" : "Other people's");
-const Grouped = ({ options }: { options: Option[] }) => <>{[...new Set(options.map(groupOf))].map((t) => <optgroup key={t} label={t}>{options.filter((o) => groupOf(o) === t).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>)}</>;
-/** Chooses the build that every My Build page is about, and remembers it. */
-export function PickBuild({ value, options }: { value: number; options: Option[] }) {
-  const router = useRouter(), [busy, setBusy] = useState(false);
-  if (!options.length) return null;
-  return <select aria-label="Build in use" value={value} disabled={busy} onChange={async (e) => { setBusy(true); try { await call(`/api/builds/${e.target.value}`, "PATCH", { use: true }); const u = new URL(location.href); u.searchParams.delete("b"); router.push(u.pathname + u.search); router.refresh(); } finally { setBusy(false); } }}>
-    {!options.some((o) => o.id === value) && <option value={value}>Sample</option>}<Grouped options={options} /></select>;
-}
+type Option = { id: number; label: string; group: string };
+const Grouped = ({ options }: { options: Option[] }) => <>{[...new Set(options.map((o) => o.group))].map((t) => <optgroup key={t} label={t}>{options.filter((o) => o.group === t).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>)}</>;
 /** Chooses one saved version through the address, for Compare. */
 export function PickVersion({ value, options, name, label }: { value: number; options: Option[]; name: string; label: string }) {
   const router = useRouter();
