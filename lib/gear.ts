@@ -75,6 +75,12 @@ const GOOD = /on you\b|slowing potency|against you|(damage|penalty) (taken|while
 const COST = /\b(less|reduced|lose|sacrifice|slower|no critical damage bonus|do not apply|instead)\b|^-|have -[\d.]+% to all elemental|bypasses|\+[\d.]+ \w+ requirement|^you take|^(iron reflexes|unwavering stance|pain attunement)$/i;
 export const whenOf = (l: string) => WHEN.test(l.replace(ALWAYS, " "));
 export const costOf = (l: string) => /bypasses|^enemies have no/i.test(l) ? /bypasses/i.test(l) : /enemies you curse|^-[\d.]+ physical damage taken/i.test(l) ? false : COST.test(l) && !GOOD.test(l);
+const bare = (n: string) => n.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** The game files also hold runes that nobody can find. Those are missing from the wiki, or marked there as not dropping, and have no market price either. */
+export function runeFilter(items: { name: string; enabled: boolean }[], priced: Iterable<string>): (name: string) => boolean {
+  const known = new Set([...items.filter((i) => i.enabled).map((i) => i.name), ...priced].map(bare));
+  return (name) => known.has(bare(name));
+}
 export function runesView(a: RunesAnswer): RunesView {
   return { skill: a.skill, assumes: arr(a.assumes), slots: arr(a.slots).map((s) => {
     const options: RuneRow[] = [];

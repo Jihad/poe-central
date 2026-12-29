@@ -6,7 +6,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { deflateRawSync, gunzipSync } from "node:zlib";
-import { bestRunes, costOf, whenOf, gearView, loses, refundGold, runesView, tierOf, type GearAnswer, type Rollable } from "../lib/gear.ts";
+import { bestRunes, costOf, whenOf, gearView, loses, refundGold, runeFilter, runesView, tierOf, type GearAnswer, type Rollable } from "../lib/gear.ts";
 import { checkWish, compareGuide, ids, readAdvice, readGuide, suggestStage, vocabulary, type Found } from "../lib/guide.ts";
 import { beat, join, leave, LIMITS, progress, track } from "../lib/progress.ts";
 import { tradeQuery, tradeView } from "../lib/trade.ts";
@@ -159,6 +159,11 @@ test("guide wishes read hybrids and compare numbers", () => {
   is("Fire Resistance", "+12% to all Elemental Resistances", "have"); is("Fire Res", "+20% to Fire and Chaos Resistances", "have"); is("Dexterity", "+10 to all Attributes", "have"); is("Evasion", "50% increased Evasion and Energy Shield", "have"); is("All Res", "+12% to all Elemental Resistances", "have");
   is("Crit Chance", "30% increased Critical Hit Chance", "have"); is("Mana Regen", "+5 to Dexterity", "missing"); is("Rarity", "15% increased Rarity of Items found", "have");
   is("40% Energy Shield", "+30 to maximum Energy Shield", "missing"); is("Increased Energy Shield", "+30 to maximum Energy Shield", "unknown");
+});
+test("runes that nobody can find are left out, but a missing price alone is no reason", () => {
+  const items = (JSON.parse(readFileSync(path.join(ROOT, "data/library.json"), "utf8")) as { items: { name: string; enabled: boolean }[] }).items, real = runeFilter(items, ["Newly Found Rune"]);
+  for (const n of ["Lesser Tempered Rune", "Tempered Rune", "Greater Tempered Rune", "Greater Vision Rune"]) assert.equal(real(n), false, n);
+  for (const n of ["Greater Iron Rune", "Fenumus' Rune of Agony", "Legacy of Bramblejack", "Legacy of Mjolner", "Newly Found Rune"]) assert.equal(real(n), true, n);
 });
 test("the rune list follows the goal", () => {
   const row = (replaces: string, dmg: number, ehp: number) => ({ name: "R", replaces, lines: [], dmg, ehp, loses: [] });

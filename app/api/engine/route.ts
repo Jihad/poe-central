@@ -2,9 +2,10 @@ import { ask } from "@/lib/answers";
 import { api, body, str } from "@/lib/api";
 import { readSnapshot } from "@/lib/db";
 import { price } from "@/lib/format";
-import { gearView, runesView, type GearAnswer, type RespecAnswer, type RunesAnswer } from "@/lib/gear";
+import { gearView, runeFilter, runesView, type GearAnswer, type RespecAnswer, type RunesAnswer } from "@/lib/gear";
 import { decorateAnswer, itemIcon, nodeIcon } from "@/lib/icons";
 import { getMarket } from "@/lib/market";
+import { library } from "@/lib/reference";
 import { tradeView, type TradeAnswer } from "@/lib/trade";
 const CMDS = ["item", "passives", "supports", "weights", "gear", "runes", "trade", "respec"] as const;
 const arr = <T,>(v: T[] | undefined): T[] => (Array.isArray(v) ? v : []);
@@ -29,8 +30,8 @@ export const POST = api(async (req, _ctx, user) => {
   if (cmd === "gear") return gearView(ran as unknown as GearAnswer);
   if (cmd === "trade") return tradeView(ran as unknown as TradeAnswer, (await getMarket().catch(() => null))?.league ?? "Standard");
   if (cmd === "runes") {
-    const v = runesView(ran as unknown as RunesAnswer), m = await getMarket().catch(() => null), cost = new Map(m?.prices.map((p) => [p.name, price(p.divine, m.perDivine)]));
-    return { ...v, slots: v.slots.map((s) => ({ ...s, runes: s.runes.map((r) => ({ ...r, icon: itemIcon(r.name) })), options: s.options.map((o) => ({ ...o, icon: itemIcon(o.name), price: cost.get(o.name) })) })) };
+    const v = runesView(ran as unknown as RunesAnswer), m = await getMarket().catch(() => null), cost = new Map(m?.prices.map((p) => [p.name, price(p.divine, m.perDivine)])), real = runeFilter(library().items, cost.keys());
+    return { ...v, slots: v.slots.map((s) => ({ ...s, runes: s.runes.map((r) => ({ ...r, icon: itemIcon(r.name) })), options: s.options.filter((o) => real(o.name)).map((o) => ({ ...o, icon: itemIcon(o.name), price: cost.get(o.name) })) })) };
   }
   if (cmd === "respec") {
     const r = ran as unknown as RespecAnswer, nodes = (l?: RespecAnswer["refund"]) => arr(l).map((n) => ({ ...n, stats: arr(n.stats), icon: nodeIcon(n.icon) }));
