@@ -20,7 +20,7 @@ export function AddGuide({ build, replace }: { build: number; replace?: boolean 
   if (replace) return <div className="stack tight"><div className="row">{file}<button type="button" className="btn mini" disabled={busy} onClick={pick}>{busy ? "Reading…" : "Use another guide"}</button><Act className="btn mini" url="/api/guide" method="DELETE" data={{ build }} confirm="Remove this guide from the build?">Remove</Act></div>{error && <p className="notice error" role="alert">{error}</p>}</div>;
   return <section className="drop stack" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); add(e.dataTransfer.files[0]); }}><h2>Add the guide's build file</h2>
     <p>On Mobalytics, open the guide and choose Build Planner Export, then Download Build File. Maxroll and Path of Building can export one too. Then add the .build or .zip file here.</p><div>{file}<button type="button" className="btn main" disabled={busy} onClick={pick}>{busy ? "Reading the guide…" : "Choose the file"}</button></div>
-    {error && <p className="notice error" role="alert">{error}</p>}<p className="small dim">It stays in your account and is only compared with this build.</p></section>;
+    {error && <p className="notice error" role="alert">{error}</p>}<p className="small dim">It is saved with this build and only compared with it.</p></section>;
 }
 export function PickStage({ build, value, stages, level }: { build: number; value: number; stages: string[]; level: number }) {
   const router = useRouter(), [busy, setBusy] = useState(false), [error, setError] = useState("");

@@ -9,6 +9,7 @@ import { newJob, Working } from "@/components/working";
 import { ago, day, short } from "@/lib/format";
 import type { Build } from "@/lib/types";
 type Entry = Build & { face?: string };
+type Theirs = { name: string; builds: (Entry & { fixes: number })[] };
 
 /** Paste is all it takes: a complete code or link is sent right away. */
 function Paste({ label, busy, send }: { label: string; busy: string; send: (code: string) => void }) {
@@ -50,10 +51,24 @@ function Row({ b, mine }: { b: Entry; mine?: Entry }) {
         <button type="button" className="btn mini" onClick={() => change({ mine: !b.mine })}>{b.mine ? "Move to other people's" : "Move to mine"}</button>
         <Act className="btn mini bad" url={url} method="DELETE" confirm={`Delete ${b.name} and ${b.versions.length > 1 ? `all ${b.versions.length} versions` : "its saved data"}? This cannot be undone.`}>Delete build</Act></form></div></details></article>;
 }
-export function Builds({ list }: { list: Entry[] }) {
+/** A friend's build: everything can be looked at, nothing can be changed. */
+function Look({ b, mine }: { b: Theirs["builds"][number]; mine?: Entry }) {
+  const v = b.versions[0], before = b.versions[1];
+  return <article className="build"><Pic src={b.face} name={b.name} size={52} />
+    <div className="what"><h3><Link className="quiet" href={`/build?b=${v.id}`}>{b.name}</Link></h3><p className="soft small">Level {v.level} {v.ascendancy}{v.skill && `, ${v.skill}`}</p><p className="dim small">Synced {ago(b.syncedAt)}{b.active && ", in use"}</p></div>
+    <dl><div><dt>Damage</dt><dd>{short(v.damage)}</dd></div><div><dt>Effective HP</dt><dd>{short(v.ehp)}</dd></div></dl>
+    <div className="row acts"><Link className="btn mini" href={`/build?b=${v.id}`}>Open</Link>{mine && <Link className="btn mini" href={`/build/compare?a=${mine.versions[0].id}&b=${v.id}`}>Compare with {mine.name}</Link>}{before && <Link className="btn mini" href={`/build/compare?a=${before.id}&b=${v.id}`}>What changed</Link>}
+      <span className={`small ${b.fixes ? "warn" : "good"}`}>{b.fixes ? `${b.fixes} thing${b.fixes > 1 ? "s" : ""} to check` : "Nothing to fix"}</span></div></article>;
+}
+function Friends({ list, mine }: { list: Theirs[]; mine?: Entry }) {
+  return <section className="stack tight"><h2>Friends</h2><p className="soft small">Only you see this list. You can open their builds, not change them.</p>{list.map((f) => <details key={f.name} className="friend" open><summary><b>{f.name}</b> <span className="soft small">{f.builds.length ? `${f.builds.length} build${f.builds.length > 1 ? "s" : ""}` : "no builds yet"}</span></summary>
+    {([["Theirs", true], ["Other people's", false]] as const).map(([t, own]) => { const l = f.builds.filter((b) => b.mine === own); return l.length > 0 && <div key={t} className="stack tight"><h3 className="small dim">{t}</h3>{l.map((b) => <Look key={b.id} b={b} mine={mine} />)}</div>; })}</details>)}</section>;
+}
+export function Builds({ list, friends }: { list: Entry[]; friends: Theirs[] }) {
   const mine = list.filter((b) => b.mine), others = list.filter((b) => !b.mine), rival = mine.find((b) => b.active) ?? mine[0];
   return <div className="split builds"><div className="stack wide">
     <section className="stack tight"><h2>Mine</h2>{mine.length ? mine.map((b) => <Row key={b.id} b={b} mine={rival} />) : <p className="soft">None yet. Until you add one, the pages show a sample Shadow.</p>}</section>
-    <section className="stack tight"><h2>Other people&apos;s</h2>{others.length ? others.map((b) => <Row key={b.id} b={b} mine={rival} />) : <p className="soft">None yet. Add a build you want to study, and it can be compared with yours.</p>}</section></div>
+    <section className="stack tight"><h2>Other people&apos;s</h2>{others.length ? others.map((b) => <Row key={b.id} b={b} mine={rival} />) : <p className="soft">None yet. Add a build you want to study, and it can be compared with yours.</p>}</section>
+    {friends.length > 0 && <Friends list={friends} mine={rival} />}</div>
     <Add first={!list.length} /></div>;
 }

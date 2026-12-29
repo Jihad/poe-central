@@ -4,6 +4,7 @@ import { AddToPlan, PickBuild } from "@/components/actions";
 import { Hover } from "@/components/hover";
 import { Pic } from "@/components/icon";
 import { NodeCard, slotName } from "@/components/pics";
+import { Viewing } from "@/components/viewing";
 import { Working } from "@/components/working";
 import { ask } from "@/lib/answers";
 import { current } from "@/lib/current";
@@ -30,8 +31,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ b
   const saved = snap.demo ? null : getGuide(user.id, snap.build), stage = saved?.guide.stages[saved.stage];
   const job = randomUUID();
   return <><header className="top"><div><h1>Follow a guide</h1><p className="soft">{stage && saved ? <>{saved.guide.stages.length > 1 ? stage.name.split(" - ").slice(1).join(" - ") || stage.name : stage.name}{stage.author && ` by ${stage.author}`}{stage.link && <>, <a href={stage.link} target="_blank" rel="noreferrer">open the guide</a></>}</> : "See what a build guide asks for that you do not have yet."}</p></div><PickBuild value={snap.build} options={options} /></header>
-    {snap.demo ? <p className="notice">This is the sample build. Add your own under Builds, then come back with a guide.</p> : !saved || !stage ? <AddGuide build={snap.build} /> : <>
-      <div className="row between">{saved.guide.stages.length > 1 ? <PickStage build={snap.build} value={saved.stage} stages={shortNames(saved.guide.stages.map((s) => s.name))} level={snap.summary.level} /> : <span />}<AddGuide build={snap.build} replace /></div>
+    <Viewing snap={snap} at="/guide" />
+    {snap.demo ? <p className="notice">This is the sample build. Add your own under Builds, then come back with a guide.</p> : !saved || !stage ? (snap.owner ? <p className="soft">{snap.owner} has not added a guide to this build.</p> : <AddGuide build={snap.build} />) : <>
+      {!snap.owner && <div className="row between">{saved.guide.stages.length > 1 ? <PickStage build={snap.build} value={saved.stage} stages={shortNames(saved.guide.stages.map((s) => s.name))} level={snap.summary.level} /> : <span />}<AddGuide build={snap.build} replace /></div>}
       <Suspense key={`${snap.id}:${saved.stage}:${saved.addedAt}`} fallback={<Working job={job}>Comparing the guide with your build…</Working>}><Compared stage={stage} snap={snap} user={user.id} job={job} /></Suspense></>}</>;
 }
 

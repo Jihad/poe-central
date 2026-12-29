@@ -18,8 +18,9 @@ export function Act({ url, method = "POST", data, children, done, className = "b
 }
 export const AddToPlan = ({ title, note = "" }: { title: string; note?: string }) => <Act url="/api/plan" data={{ title, note }} done="In plan" className="btn mini"><span aria-hidden>+</span> Plan</Act>;
 
-type Option = { id: number; label: string; mine: boolean };
-const Grouped = ({ options }: { options: Option[] }) => <>{([["Mine", true], ["Other people's", false]] as const).map(([t, mine]) => { const l = options.filter((o) => o.mine === mine); return l.length > 0 && <optgroup key={t} label={t}>{l.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>; })}</>;
+type Option = { id: number; label: string; mine: boolean; /** The friend it belongs to. */ group?: string };
+const groupOf = (o: Option) => (o.group ? `${o.group}'s account` : o.mine ? "Mine" : "Other people's");
+const Grouped = ({ options }: { options: Option[] }) => <>{[...new Set(options.map(groupOf))].map((t) => <optgroup key={t} label={t}>{options.filter((o) => groupOf(o) === t).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>)}</>;
 /** Chooses the build that every My Build page is about, and remembers it. */
 export function PickBuild({ value, options }: { value: number; options: Option[] }) {
   const router = useRouter(), [busy, setBusy] = useState(false);

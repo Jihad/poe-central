@@ -3,6 +3,7 @@ import { PickVersion } from "@/components/actions";
 import { Glyph } from "@/components/glyph";
 import { GemPic, NodeChip, Slot, slotName } from "@/components/pics";
 import { current, open } from "@/lib/current";
+import { listFriends } from "@/lib/db";
 import { day, pct, signed, whole } from "@/lib/format";
 import type { Item, Skill, Stats } from "@/lib/types";
 export const metadata = { title: "Compare" };
@@ -19,9 +20,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
   const q = await searchParams, { user, builds, snap } = await current(q.b);
   if (!snap) return <p>No build yet.</p>;
   // Without a choice: the version before this one, or else another character, their own first.
-  const all = builds.flatMap((x) => x.versions), own = builds.find((x) => x.id === snap.build)?.versions ?? [], before = own[own.findIndex((x) => x.id === snap.id) + 1];
+  const all = builds.flatMap((x) => x.versions), library = [...builds.map((x) => ({ ...x, group: undefined as string | undefined })), ...listFriends(user.id).flatMap((f) => f.builds.map((x) => ({ ...x, group: f.name })))], own = library.find((x) => x.id === snap.build)?.versions ?? [], before = own[own.findIndex((x) => x.id === snap.id) + 1];
   const time = (iso: string) => `${day(iso)}, ${new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
-  const options = builds.flatMap((x) => x.versions.map((v, n) => ({ id: v.id, mine: x.mine, label: n ? `${x.name}, ${time(v.createdAt)}` : x.name })));
+  const options = library.flatMap((x) => x.versions.map((v, n) => ({ id: v.id, mine: x.mine, group: x.group, label: n ? `${x.name}, ${time(v.createdAt)}` : x.name })));
   const older = (q.a && await open(+q.a, user.id)) || (await open((before ?? all.find((x) => x.build !== snap.build))?.id ?? snap.id, user.id))!;
   const A = older.summary, B = snap.summary, stats = rows(A.stats, B.stats), half = Math.ceil(stats.length / 2);
   const slots = [...new Set([...B.items, ...A.items].map((i) => i.slot))].filter((s) => !s.startsWith("Jewel"));

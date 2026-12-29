@@ -1,6 +1,6 @@
 import { ask } from "@/lib/answers";
 import { api, body, str } from "@/lib/api";
-import { getSnapshot } from "@/lib/db";
+import { readSnapshot } from "@/lib/db";
 import { price } from "@/lib/format";
 import { gearView, runesView, type GearAnswer, type RespecAnswer, type RunesAnswer } from "@/lib/gear";
 import { decorateAnswer, itemIcon, nodeIcon } from "@/lib/icons";
@@ -20,7 +20,7 @@ async function queued<T>(user: string, max: number, job: () => Promise<T>): Prom
 export const POST = api(async (req, _ctx, user) => {
   const b = await body(req), id = Number(b.build), cmd = CMDS.find((c) => c === b.cmd);
   if (!cmd) throw new Error("Unknown request");
-  if (!getSnapshot(id, user.id)) throw new Error("That build no longer exists");
+  if (!readSnapshot(id, user.id)) throw new Error("That build no longer exists");
   const goal = b.goal === "damage" || b.goal === "defence" ? b.goal : "both", slot = str(b.slot).slice(0, 40);
   const want = cmd === "gear" ? { cmd, goal } : cmd === "trade" ? { cmd, goal, slot } : cmd === "runes" ? { cmd } : cmd === "respec" ? { cmd, goal, points: POINTS.find((n) => n === Number(b.points)) ?? 5 }
     : { cmd, slot, raw: str(b.raw).slice(0, 8000), replace: str(b.replace) || undefined, maxDist: Math.max(1, Math.min(Math.round(Number(b.maxDist)) || 5, 8)) };

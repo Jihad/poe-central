@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { decodeBuild, loadBuild, type LoadOptions } from "./engine";
 import { suggestStage, type Guide } from "./guide";
 import { DATA, SAVED } from "./paths";
-import type { Build, PlanItem, Snapshot, SnapshotMeta, Summary } from "./types";
+import type { Build, Friend, PlanItem, Snapshot, SnapshotMeta, Summary } from "./types";
 
 const g = globalThis as unknown as { __db?: DatabaseSync };
 export function db(): DatabaseSync {
@@ -33,6 +33,9 @@ function migrate(d: DatabaseSync) {
     UPDATE snapshots SET build_id = id WHERE demo = 0;
     COMMIT;`);
 }
+/** The first account runs the site. It may look at everyone's builds to help, but never change them. */
+export const host = () => db().prepare("SELECT id, name FROM user ORDER BY createdAt LIMIT 1").get() as { id: string; name: string } | undefined;
+const isHost = (user: string) => host()?.id === user;
 /** Whatever was saved before accounts existed belongs to the first account. */
 export function claim() {
   if (!unclaimed()) return;
@@ -78,7 +81,19 @@ export function getSnapshot(id: number, user: string): Snapshot | null {
   const r = db().prepare(`SELECT ${COLUMNS} ${FROM} WHERE s.id = ? AND (b.user_id = ? OR s.demo = 1)`).get(id, user) as unknown as Row | undefined;
   return r ? { id: r.id, build: r.build_id ?? 0, name: r.name, createdAt: r.created_at, demo: !!r.demo, summary: JSON.parse(r.summary) as Summary } : null;
 }
-/** Not checked against the user: callers first open the build with getSnapshot. */
+/** For looking only: also a friend's build, if this is the person who runs the site. Anything that changes a build uses getSnapshot or owned. */
+export function readSnapshot(id: number, user: string): Snapshot | null {
+  const mine = getSnapshot(id, user);
+  if (mine || !isHost(user)) return mine;
+  const r = db().prepare("SELECT b.user_id AS id, u.name FROM snapshots s JOIN builds b ON b.id = s.build_id JOIN user u ON u.id = b.user_id WHERE s.id = ?").get(id) as { id: string; name: string } | undefined, theirs = r && getSnapshot(id, r.id);
+  return theirs ? { ...theirs, owner: r.name } : null;
+}
+/** Everyone else's builds, for the person who runs the site. Nobody else gets any. */
+export function listFriends(user: string): Friend[] {
+  if (!isHost(user)) return [];
+  return (db().prepare("SELECT id, name FROM user WHERE id <> ? ORDER BY name COLLATE NOCASE").all(user) as { id: string; name: string }[]).map((u) => ({ name: u.name, builds: listBuilds(u.id) }));
+}
+/** Not checked against the user: callers first open the build with readSnapshot or getSnapshot. */
 export function getXml(id: number): string | null {
   return (db().prepare("SELECT xml FROM snapshots WHERE id = ?").get(id) as { xml: string } | undefined)?.xml ?? null;
 }
@@ -153,9 +168,9 @@ export function ensureDemo(): Promise<void> {
   })().catch((e) => { gd.__demo = undefined; throw e; }));
 }
 
-/** The guide a build follows. It stays with the person who added it, like the build itself. */
+/** The guide a build follows. It can be seen by whoever may see the build. */
 export function getGuide(user: string, build: number): { guide: Guide; stage: number; addedAt: string } | null {
-  owned(user, build);
+  if (!isHost(user)) owned(user, build);
   const r = db().prepare("SELECT data, stage, created_at FROM guides WHERE build_id = ?").get(build) as { data: string; stage: number; created_at: string } | undefined;
   if (!r) return null;
   const guide = JSON.parse(r.data) as Guide;

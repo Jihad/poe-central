@@ -3,6 +3,7 @@ import { PickBuild, Settings } from "@/components/actions";
 import { Defences, Facts, Fixes } from "@/components/bits";
 import { Pic } from "@/components/icon";
 import { Doll, GemPic, NodeChip, slotName } from "@/components/pics";
+import { Viewing } from "@/components/viewing";
 import { blindSpots, check } from "@/lib/checks";
 import { current } from "@/lib/current";
 import { day, whole } from "@/lib/format";
@@ -28,8 +29,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ b
   const howTo = (k: Skill) => { const g = act(k).find((x) => x.enabled); return g && k.enabled ? <Link className="quiet" href={`/how?b=${snap.id}&of=${slug(g.name)}`} title={`How ${g.name} works`}>{k.name || g.name}</Link> : k.name || "Unnamed"; };
   return <>
     <header className="top"><div className="who"><Pic src={portrait(b.class, b.ascendancy)} name={snap.name} size={52} /><div><h1>{snap.name}</h1><p className="soft">Level {b.level} {b.ascendancy === "None" ? b.class : b.ascendancy}</p></div></div>
-      <Settings id={snap.id} enemy={b.enemy} mainGroup={b.mainGroup} penalty={b.resistancePenalty} skills={b.skills.map((k) => ({ index: k.index, name: k.name || "Unnamed" }))} />
+      {!snap.owner && <Settings id={snap.id} enemy={b.enemy} mainGroup={b.mainGroup} penalty={b.resistancePenalty} skills={b.skills.map((k) => ({ index: k.index, name: k.name || "Unnamed" }))} />}
       <div className="row"><PickBuild value={snap.build} options={options} /><Link className="btn" href="/builds">Manage</Link></div></header>
+    <Viewing snap={snap} at="/build" />
     {snap.demo && <p className="notice">This is a sample character I made so the pages have something to show. <Link href="/builds">Add yours</Link> and it takes over.</p>}
     {latest && latest.id !== snap.id && <p className="notice">This is the version from {day(snap.createdAt)}. <Link href="/build">Show the latest</Link></p>}
     <Facts b={b} />

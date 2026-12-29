@@ -26,7 +26,7 @@ First time on a new machine, in this order: `brew install luajit zstd imagemagic
 
 ## Accounts and builds
 
-Everyone makes an account with a username and password (Better Auth, stored in `data/central.db`). The first account takes over whatever was saved before accounts existed. Builds and plans are private to their account.
+Everyone makes an account with a username and password (Better Auth, stored in `data/central.db`). The first account takes over whatever was saved before accounts existed. Builds and plans are private to their account, except that the first account can look at (not change) the builds and guides of everyone else (`readSnapshot` and `listFriends` in `lib/db.ts`).
 
 - A build is one character with its versions. Sync on the Builds page adds a version when something changed. Path of Exile's own character sync is closed to new apps (checked 25 Dec 2026), so a sync is a fresh code from poe.ninja.
 - Forgotten password: `node --experimental-strip-types scripts/reset-password.ts <username>`, online from the Terminal tab of the `app` service in Coolify.
@@ -56,7 +56,7 @@ Balance hotfixes reach the calculations only once Path of Building ships them.
 
 - `engine/gear.lua` rates worn pieces, tries runes and prepares the trade search. `engine/respec.lua` looks for points to move: a greedy search with swaps, so it finds a good plan, not a proven best one. The winner is applied and calculated from the start before it is shown. `lib/gear.ts` turns both into what the page says.
 - `lib/trade.ts` only builds a link. The app never sends a request to the trade site. If the site changes its links, edit that file.
-- `engine/guide.lua` and `lib/guide.ts` read the game's own `.build` guide files and compare them with a build. A guide is stored with the build it was added to and is private to that account.
+- `engine/guide.lua` and `lib/guide.ts` read the game's own `.build` guide files and compare them with a build. A guide is stored with the build it was added to and can be seen by whoever may see that build.
 - While it calculates, the engine sends `progress` lines from its real loops (`tick` in `engine/worker.lua`). `lib/progress.ts` keeps them per request and `components/working.tsx` shows them. After 30 seconds of silence (60 while reading a build) the engine is restarted. A new slow command should call `tick`.
 
 ## Sources
